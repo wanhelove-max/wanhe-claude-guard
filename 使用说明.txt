@@ -1,0 +1,19 @@
+﻿WANHE Claude 防封守护 · Windows 一键版 (v1.10.0)
+官网免费工具页：https://ai.wanhe.info/tools/claude-guard/
+
+【快速上手】
+1. 把整个 ZIP 解压到任意文件夹，双击 WANHE-ClaudeGuard.exe 即可打开安全工作台。
+2. 首次使用时，先安装 Claude 桌面版并在代理客户端中开启 TUN 模式，然后在主界面右上角点击「完成首次配置」。
+3. 弹窗确认后会申请 Windows 管理员授权，自动按需配置时区、关闭网卡 IPv6、清理 DNS 缓存并启用断网急停后台守护。
+4. 全部硬性安全项变绿后，即可在 A / B / C / D 四个独立隔离槽位间安全切换，防止 IP 泄漏与账号串号。
+
+【安全与透明说明】
+- 全部 18 项检查、加密快照与断网急停均在你的本机离线执行，绝不上传任何账号密码或凭据。
+- 本单文件 EXE 由本机开源脚本编译且无商业代码签名证书，Windows SmartScreen 首次打开可能提示“未知发布者”；可通过官网提供的 SHA-256 核验，或直接使用 Source\Build.ps1 自行从源码重新编译。
+- 如检测到出口 IP 频繁漂移或归属机房段，建议配合在线体检页（https://ai.wanhe.info/tools/network-check/）与静态家宽/软路由方案（https://ai.wanhe.info/network-env/）。
+
+【开源许可与上游致谢】
+本发行版基于开源项目 YOURSJEYO/claude-switcher v1.10.0（https://github.com/YOURSJEYO/claude-switcher）重设计 Windows WPF 界面并打包。
+原项目与本修改版均遵循 GNU AGPL-3.0-only 开源许可证（全文见同目录 LICENSE）。
+本包 Source 目录包含完整的对应源代码、上游备份文件（*.upstream）及 Build.ps1；公开源码仓库同步发布于 https://github.com/wanhelove-max/wanhe-claude-guard。
+转发请保留完整压缩包与 LICENSE。
