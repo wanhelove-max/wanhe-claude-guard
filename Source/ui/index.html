@@ -1,0 +1,1461 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>WANHE Claude 防封守护 · 安全工作台</title>
+<style>
+  :root {
+    --bg: #FAFAFA;
+    --surface: #FFFFFF;
+    --surface-subtle: #F4F4F5;
+    --surface-hover: #F0F0F2;
+    --border: #E4E4E7;
+    --border-subtle: #ECECEF;
+    --text: #09090B;
+    --text-secondary: #52525B;
+    --text-muted: #71717A;
+    --cta-bg: #09090B;
+    --cta-hover: #27272A;
+    --cta-text: #FFFFFF;
+    --ok-bg: #ECFDF5;
+    --ok-bg-soft: rgba(16, 185, 129, 0.08);
+    --ok-border: #A7F3D0;
+    --ok-text: #047857;
+    --ok-accent: #10B981;
+    --warn-bg: #FFFBEB;
+    --warn-border: #FDE68A;
+    --warn-text: #B45309;
+    --warn-accent: #F59E0B;
+    --err-bg: #FEF2F2;
+    --err-border: #FECACA;
+    --err-text: #DC2626;
+    --err-accent: #EF4444;
+    --shadow-xs: 0 1px 2px rgba(9, 9, 11, 0.04);
+    --shadow-sm: 0 1px 3px rgba(9, 9, 11, 0.06), 0 1px 2px -1px rgba(9, 9, 11, 0.04);
+    --shadow-md: 0 10px 28px -8px rgba(9, 9, 11, 0.12), 0 4px 10px -4px rgba(9, 9, 11, 0.06);
+    --font-sans: "DM Sans", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei UI", system-ui, -apple-system, sans-serif;
+    --font-mono: ui-monospace, "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
+  }
+
+  html.dark {
+    --bg: #09090B;
+    --surface: #121216;
+    --surface-subtle: #1B1B20;
+    --surface-hover: #232329;
+    --border: rgba(255, 255, 255, 0.10);
+    --border-subtle: rgba(255, 255, 255, 0.06);
+    --text: #FAFAFA;
+    --text-secondary: #A1A1AA;
+    --text-muted: #71717A;
+    --cta-bg: #FAFAFA;
+    --cta-hover: #E4E4E7;
+    --cta-text: #09090B;
+    --ok-bg: rgba(16, 185, 129, 0.12);
+    --ok-bg-soft: rgba(16, 185, 129, 0.08);
+    --ok-border: rgba(16, 185, 129, 0.28);
+    --ok-text: #34D399;
+    --ok-accent: #10B981;
+    --warn-bg: rgba(245, 158, 11, 0.12);
+    --warn-border: rgba(245, 158, 11, 0.28);
+    --warn-text: #FBBF24;
+    --warn-accent: #F59E0B;
+    --err-bg: rgba(239, 68, 68, 0.12);
+    --err-border: rgba(239, 68, 68, 0.28);
+    --err-text: #F87171;
+    --err-accent: #EF4444;
+    --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.3);
+    --shadow-sm: 0 2px 6px rgba(0, 0, 0, 0.35);
+    --shadow-md: 0 16px 36px -8px rgba(0, 0, 0, 0.6);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+    user-select: none;
+  }
+
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 99px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--text-muted); }
+
+  .app {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    background:
+      radial-gradient(900px 420px at 18% -10%, var(--ok-bg-soft), transparent 60%),
+      var(--bg);
+  }
+
+  /* Top Floating Navbar (mirrors ai.wanhe.info pill navbar) */
+  .topbar-wrap {
+    padding: 14px 24px 10px;
+    flex-shrink: 0;
+  }
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 7px 10px 7px 14px;
+    box-shadow: var(--shadow-xs);
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .brand-mark {
+    width: 30px;
+    height: 30px;
+    border-radius: 999px;
+    background: var(--cta-bg);
+    color: var(--cta-text);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .brand-title {
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--text);
+  }
+  .brand-ver {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: var(--text-muted);
+    background: var(--surface-subtle);
+    border: 1px solid var(--border-subtle);
+    border-radius: 999px;
+    padding: 1px 7px;
+  }
+
+  .nav-tabs {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    background: var(--surface-subtle);
+    padding: 3px;
+    border-radius: 999px;
+  }
+  .nav-tab {
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 500;
+    padding: 6px 14px;
+    border-radius: 999px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: background 180ms ease, color 180ms ease, box-shadow 180ms ease;
+  }
+  .nav-tab:hover { color: var(--text); }
+  .nav-tab.active {
+    background: var(--surface);
+    color: var(--text);
+    font-weight: 600;
+    box-shadow: var(--shadow-xs);
+  }
+
+  .top-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  /* Buttons (exact ai.wanhe.info rounded-full shadcn tokens) */
+  .btn {
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 500;
+    padding: 7px 14px;
+    border-radius: 999px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    transition: all 160ms ease;
+    white-space: nowrap;
+  }
+  .btn:hover:not(:disabled) {
+    background: var(--surface-subtle);
+    border-color: var(--text-muted);
+  }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .btn-primary {
+    background: var(--cta-bg);
+    color: var(--cta-text);
+    border-color: var(--cta-bg);
+    font-weight: 600;
+  }
+  .btn-primary:hover:not(:disabled) {
+    background: var(--cta-hover);
+    border-color: var(--cta-hover);
+  }
+  .btn-danger-soft {
+    background: var(--err-bg);
+    color: var(--err-text);
+    border-color: var(--err-border);
+    font-weight: 600;
+  }
+  .btn-danger-soft:hover:not(:disabled) {
+    filter: brightness(0.96);
+  }
+  .btn-warn-soft {
+    background: var(--warn-bg);
+    color: var(--warn-text);
+    border-color: var(--warn-border);
+    font-weight: 600;
+  }
+  .btn-warn-soft:hover:not(:disabled) {
+    filter: brightness(0.96);
+  }
+  .btn-ok-soft {
+    background: var(--ok-bg);
+    color: var(--ok-text);
+    border-color: var(--ok-border);
+    font-weight: 600;
+  }
+  .btn-icon {
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border-radius: 999px;
+  }
+
+  /* Main Scroll Canvas */
+  .main {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px 24px 20px;
+  }
+  .view { display: none; max-width: 1180px; margin: 0 auto; }
+  .view.active { display: block; }
+
+  /* Two-Column Balanced Editorial Grid (matches ai.wanhe.info workbench) */
+  .bento {
+    display: grid;
+    grid-template-columns: 468px 1fr;
+    gap: 16px;
+    align-items: start;
+  }
+  .col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 16px 18px;
+    box-shadow: var(--shadow-xs);
+  }
+  .card-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+  .card-title {
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    color: var(--text);
+  }
+  .card-sub {
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-top: 2px;
+  }
+
+  /* Status Pills */
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid transparent;
+    white-space: nowrap;
+  }
+  .pill-ok { background: var(--ok-bg); color: var(--ok-text); border-color: var(--ok-border); }
+  .pill-warn { background: var(--warn-bg); color: var(--warn-text); border-color: var(--warn-border); }
+  .pill-err { background: var(--err-bg); color: var(--err-text); border-color: var(--err-border); }
+  .pill-muted { background: var(--surface-subtle); color: var(--text-muted); border-color: var(--border-subtle); }
+  .dot { width: 7px; height: 7px; border-radius: 999px; background: currentColor; flex-shrink: 0; }
+
+  /* Hero Shield Card */
+  .hero-status-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .hero-left { display: flex; align-items: center; gap: 12px; }
+  .hero-icon {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    border: 1px solid var(--ok-border);
+    background: var(--ok-bg);
+    color: var(--ok-text);
+  }
+  .hero-icon.locked {
+    border-color: var(--err-border);
+    background: var(--err-bg);
+    color: var(--err-text);
+  }
+  .hero-headline {
+    font-size: 17px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+  .hero-desc {
+    font-size: 12px;
+    color: var(--text-secondary);
+    margin-top: 2px;
+  }
+
+  /* Dual Target Protection Cards (Claude Desktop + Claude Code CLI) */
+  .targets-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-top: 14px;
+  }
+  .target-box {
+    border: 1px solid var(--border);
+    background: var(--bg);
+    border-radius: 12px;
+    padding: 11px 12px;
+  }
+  .target-box.ok { border-color: var(--ok-border); background: var(--ok-bg-soft); }
+  .target-box.locked { border-color: var(--err-border); background: var(--err-bg); }
+  .target-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .target-name {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text);
+    white-space: nowrap;
+  }
+  .target-meta {
+    font-size: 11px;
+    color: var(--text-secondary);
+    margin-top: 6px;
+    font-family: var(--font-mono);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .hero-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-top: 14px;
+  }
+
+  /* Baseline Notice Strip */
+  .baseline-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 12px;
+    padding: 9px 12px;
+    border-radius: 10px;
+    background: var(--surface-subtle);
+    font-size: 11.5px;
+    color: var(--text-secondary);
+  }
+  .baseline-strip code {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text);
+  }
+
+  /* Vaults 2x2 Grid */
+  .vault-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .vault-card {
+    text-align: left;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    border-radius: 12px;
+    padding: 12px 13px;
+    cursor: pointer;
+    transition: all 160ms ease;
+    font-family: inherit;
+    color: var(--text);
+  }
+  .vault-card:hover:not(:disabled) {
+    border-color: var(--text-muted);
+    background: var(--surface-subtle);
+  }
+  .vault-card.active {
+    border-color: var(--ok-border);
+    background: var(--ok-bg);
+  }
+  .vault-card:disabled { opacity: 0.5; cursor: not-allowed; }
+  .vault-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+  }
+  .vault-letter {
+    width: 26px;
+    height: 26px;
+    border-radius: 8px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 700;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text);
+  }
+  .vault-card.active .vault-letter {
+    background: var(--ok-accent);
+    border-color: var(--ok-accent);
+    color: #FFFFFF;
+  }
+  .vault-label { font-size: 13px; font-weight: 600; }
+  .vault-sub { font-size: 11px; color: var(--text-muted); margin-top: 2px; font-family: var(--font-mono); }
+
+  /* Custom Shadcn Popover Select (Zero Raw <select>) */
+  .proxy-row {
+    display: grid;
+    grid-template-columns: 1.35fr 1fr;
+    gap: 10px;
+  }
+  .field-label {
+    display: block;
+    font-size: 11.5px;
+    font-weight: 500;
+    color: var(--text-secondary);
+    margin-bottom: 5px;
+  }
+  .select-wrap { position: relative; }
+  .select-trigger {
+    width: 100%;
+    height: 36px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 12px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: border-color 150ms ease;
+  }
+  .select-trigger:hover { border-color: var(--text-muted); }
+  .select-menu {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: calc(100% + 6px);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 4px;
+    box-shadow: var(--shadow-md);
+    display: none;
+    z-index: 50;
+  }
+  .select-menu.open { display: block; }
+  .select-opt {
+    width: 100%;
+    border: none;
+    background: transparent;
+    color: var(--text);
+    font-family: inherit;
+    font-size: 12.5px;
+    padding: 7px 10px;
+    border-radius: 8px;
+    text-align: left;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .select-opt:hover { background: var(--surface-subtle); }
+  .select-opt.selected { font-weight: 600; color: var(--ok-text); background: var(--ok-bg-soft); }
+
+  .input {
+    width: 100%;
+    height: 36px;
+    padding: 0 11px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    outline: none;
+    transition: border-color 150ms ease, box-shadow 150ms ease;
+  }
+  .input:focus {
+    border-color: var(--text);
+    box-shadow: 0 0 0 3px rgba(9, 9, 11, 0.08);
+  }
+  html.dark .input:focus {
+    box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.10);
+  }
+
+  /* Right Column: 18-Probe Audit Checklist (mirrors final_step_21.png!) */
+  .audit-score-wrap {
+    text-align: right;
+  }
+  .audit-pct {
+    font-size: 20px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+    line-height: 1.1;
+  }
+  .audit-frac {
+    font-size: 11px;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .progress-track {
+    height: 6px;
+    border-radius: 999px;
+    background: var(--surface-subtle);
+    overflow: hidden;
+    margin-bottom: 12px;
+  }
+  .progress-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: var(--ok-accent);
+    transition: width 320ms cubic-bezier(0.2, 0.85, 0.18, 1), background 200ms ease;
+  }
+  .progress-fill.err { background: var(--err-accent); }
+  .progress-fill.warn { background: var(--warn-accent); }
+
+  .filter-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+    flex-wrap: wrap;
+  }
+  .filter-pills { display: flex; gap: 6px; flex-wrap: wrap; }
+  .fpill {
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-secondary);
+    font-family: inherit;
+    font-size: 11.5px;
+    font-weight: 500;
+    padding: 4px 10px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: all 150ms ease;
+  }
+  .fpill.active {
+    background: var(--cta-bg);
+    color: var(--cta-text);
+    border-color: var(--cta-bg);
+  }
+
+  .probe-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 386px;
+    overflow-y: auto;
+    padding-right: 4px;
+  }
+  .probe-row {
+    display: grid;
+    grid-template-columns: 20px auto 1fr auto;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 11px;
+    border-radius: 10px;
+    border: 1px solid var(--border-subtle);
+    background: var(--bg);
+    transition: background 150ms ease;
+  }
+  .probe-row.ok {
+    background: var(--ok-bg-soft);
+    border-color: var(--ok-border);
+  }
+  .probe-row.warn {
+    background: var(--warn-bg);
+    border-color: var(--warn-border);
+  }
+  .probe-row.fail {
+    background: var(--err-bg);
+    border-color: var(--err-border);
+  }
+  .probe-icon { display: flex; align-items: center; justify-content: center; }
+  .probe-name-wrap { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .probe-cat {
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+  }
+  .probe-name { font-size: 12.5px; font-weight: 600; color: var(--text); }
+  .probe-detail {
+    font-size: 11.5px;
+    color: var(--text-secondary);
+    text-align: right;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: var(--font-mono);
+  }
+  .probe-badge {
+    font-size: 10.5px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+  .probe-badge.ok { background: var(--ok-bg); color: var(--ok-text); }
+  .probe-badge.warn { background: var(--warn-bg); color: var(--warn-text); }
+  .probe-badge.fail { background: var(--err-bg); color: var(--err-text); }
+  .probe-badge.skip { background: var(--surface-subtle); color: var(--text-muted); }
+
+  /* Bottom Execution Log + WANHE Companion Banner (matches final_step_25.png) */
+  .log-box {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border-subtle);
+    border-radius: 11px;
+    padding: 10px 12px;
+    color: var(--text-secondary);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    user-select: text;
+  }
+  .log-line-ok { color: var(--ok-text); }
+  .log-line-warn { color: var(--warn-text); }
+  .log-line-err { color: var(--err-text); }
+
+  .wanhe-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 13px 16px;
+    border-radius: 14px;
+    border: 1px solid var(--ok-border);
+    background: var(--ok-bg-soft);
+  }
+  .wanhe-banner-text strong { font-size: 13px; color: var(--text); display: block; }
+  .wanhe-banner-text span { font-size: 11.5px; color: var(--text-secondary); }
+  .wanhe-banner-actions { display: flex; gap: 8px; flex-shrink: 0; }
+
+  /* Toolkit & Rules Views */
+  .tools-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+  .tool-tile {
+    text-align: left;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    border-radius: 14px;
+    padding: 16px;
+    cursor: pointer;
+    transition: all 160ms ease;
+    font-family: inherit;
+    color: var(--text);
+  }
+  .tool-tile:hover { border-color: var(--text-muted); box-shadow: var(--shadow-sm); }
+  .tool-tile-title { font-size: 13.5px; font-weight: 600; margin-top: 10px; }
+  .tool-tile-desc { font-size: 11.5px; color: var(--text-muted); margin-top: 4px; }
+  .tool-output {
+    width: 100%;
+    min-height: 280px;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    background: var(--surface-subtle);
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    padding: 14px;
+    resize: none;
+    outline: none;
+    user-select: text;
+  }
+
+  /* Switch Component (studio-ui-craft zero raw checkbox!) */
+  .rules-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .rule-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 13px;
+    border-radius: 11px;
+    border: 1px solid var(--border-subtle);
+    background: var(--bg);
+  }
+  .switch {
+    position: relative;
+    width: 36px;
+    height: 20px;
+    border-radius: 999px;
+    background: var(--border);
+    border: none;
+    cursor: pointer;
+    transition: background 180ms ease;
+    flex-shrink: 0;
+  }
+  .switch::after {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 16px;
+    height: 16px;
+    border-radius: 999px;
+    background: #FFFFFF;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.2);
+    transition: transform 180ms cubic-bezier(0.2, 0.85, 0.18, 1);
+  }
+  .switch.on { background: var(--ok-accent); }
+  .switch.on::after { transform: translateX(16px); }
+
+  /* Safe Restore Modal */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(9, 9, 11, 0.52);
+    backdrop-filter: blur(4px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 100;
+    padding: 20px;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal {
+    width: 100%;
+    max-width: 480px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 22px 24px;
+    box-shadow: var(--shadow-md);
+  }
+  .step-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 14px 0 18px;
+  }
+  .step-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 9px 11px;
+    border-radius: 10px;
+    background: var(--surface-subtle);
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
+  .step-num {
+    width: 20px;
+    height: 20px;
+    border-radius: 999px;
+    background: var(--cta-bg);
+    color: var(--cta-text);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- Floating Pill Topbar (matches ai.wanhe.info) -->
+  <div class="topbar-wrap">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+        </div>
+        <span class="brand-title">WANHE AI · Claude 防封守护</span>
+        <span class="brand-ver">v2.0</span>
+      </div>
+
+      <nav class="nav-tabs" aria-label="主功能导航">
+        <button class="nav-tab active" data-tab="workbench">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+          安全工作台
+        </button>
+        <button class="nav-tab" data-tab="toolkit">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+          维护工具
+        </button>
+        <button class="nav-tab" data-tab="rules">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+          安检规则
+        </button>
+      </nav>
+
+      <div class="top-actions">
+        <button id="btnTheme" class="btn btn-icon" title="切换浅色 / 暗夜模式" aria-label="切换主题">
+          <svg id="iconSun" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+          <svg id="iconMoon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="display:none"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+        </button>
+        <button id="btnRestoreTop" class="btn btn-warn-soft">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+          断连并还原日常系统
+        </button>
+        <button id="btnFixTop" class="btn btn-primary">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+          一键修复环境
+        </button>
+      </div>
+    </header>
+  </div>
+
+  <!-- Main Workspace -->
+  <main class="main">
+    <!-- TAB 1: WORKBENCH -->
+    <section id="view-workbench" class="view active">
+      <div class="bento">
+        <!-- Left Column: Lockdown Status + Vaults + Proxy Engine -->
+        <div class="col">
+          <!-- Hero Firewall Lockdown & Dual Target Guard Card -->
+          <div class="card">
+            <div class="hero-status-row">
+              <div class="hero-left">
+                <div id="heroIcon" class="hero-icon">
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+                </div>
+                <div>
+                  <div id="heroTitle" class="hero-headline">环境已达标 · 允许安全运行</div>
+                  <div id="heroDesc" class="hero-desc">防火墙同步在线，2 秒高频守护 Claude 桌面版与 CLI</div>
+                </div>
+              </div>
+              <span id="lockPill" class="pill pill-ok"><span class="dot"></span>已解锁</span>
+            </div>
+
+            <!-- Dual Protection Targets: Desktop + Claude Code CLI -->
+            <div class="targets-grid">
+              <div id="boxDesktop" class="target-box ok">
+                <div class="target-top">
+                  <span class="target-name">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+                    Claude 桌面版
+                  </span>
+                  <span id="tagDesktop" class="probe-badge ok">已放行</span>
+                </div>
+                <div id="metaDesktop" class="target-meta">防火墙规则: 放行 · 2s 断网急停</div>
+              </div>
+              <div id="boxCli" class="target-box ok">
+                <div class="target-top">
+                  <span class="target-name">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+                    Claude Code CLI
+                  </span>
+                  <span id="tagCli" class="probe-badge ok">已守护</span>
+                </div>
+                <div id="metaCli" class="target-meta">claude.exe / node · 同步防漏保护</div>
+              </div>
+            </div>
+
+            <div class="hero-actions">
+              <button id="btnRefresh" class="btn">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>
+                重新执行 18 项安检
+              </button>
+              <button id="btnLockToggle" class="btn btn-danger-soft">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                强制锁死并切断连接
+              </button>
+            </div>
+
+            <div class="baseline-strip">
+              <span style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">原系统基线：<code id="baselineInfo">中国标准时间 · zh-CN · IPv6(2)</code></span>
+              <span style="color: var(--ok-text); font-weight: 600; white-space:nowrap;">随时可还原</span>
+            </div>
+          </div>
+
+          <!-- Account Isolation Vaults -->
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <div class="card-title">多账号物理快照隔离</div>
+                <div class="card-sub">切换前强制复检并原子交换独立数据卷，防止多号串号</div>
+              </div>
+              <span id="currentSlotBadge" class="pill pill-muted">当前：账号 A</span>
+            </div>
+            <div class="vault-grid" id="vaultGrid"></div>
+          </div>
+
+          <!-- Proxy & TUN Binding Card -->
+          <div class="card">
+            <div class="card-head" style="margin-bottom: 10px;">
+              <div>
+                <div class="card-title">代理客户端与 TUN 接入</div>
+                <div class="card-sub">切换客户端模式后自动触发全量 18 项复检</div>
+              </div>
+            </div>
+            <div class="proxy-row">
+              <div>
+                <label class="field-label">当前代理客户端</label>
+                <div class="select-wrap" id="proxySelectWrap">
+                  <button type="button" class="select-trigger" id="proxyTrigger">
+                    <span id="proxyTriggerText">Clash Verge</span>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+                  </button>
+                  <div class="select-menu" id="proxyMenu"></div>
+                </div>
+              </div>
+              <div>
+                <label class="field-label" for="flclashPort">FlClash 控制端口</label>
+                <input id="flclashPort" class="input" type="text" placeholder="留空自动发现 (如 9090)" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Column: 18-Point Compliance Checklist + Live Trace + WANHE Companion -->
+        <div class="col">
+          <div class="card">
+            <div class="card-head" style="margin-bottom: 10px;">
+              <div>
+                <div class="card-title">18 项启动前硬性防封自检</div>
+                <div class="card-sub">任一硬性项未通过时，防火墙将持续锁死 Claude 桌面版与 CLI</div>
+              </div>
+              <div class="audit-score-wrap">
+                <div id="auditPct" class="audit-pct">94%</div>
+                <div id="auditFrac" class="audit-frac">17 / 18 已就绪</div>
+              </div>
+            </div>
+
+            <div class="progress-track">
+              <div id="auditBar" class="progress-fill" style="width: 94%;"></div>
+            </div>
+
+            <div class="filter-bar">
+              <div class="filter-pills">
+                <button class="fpill active" data-filter="all">全部 18</button>
+                <button class="fpill" data-filter="core">硬性防泄漏 14</button>
+                <button class="fpill" data-filter="rep">IP 信誉 4</button>
+                <button class="fpill" data-filter="issue">仅看异常</button>
+              </div>
+              <button id="btnDiag" class="btn" style="padding: 4px 11px; font-size: 11.5px;">导出脱敏诊断</button>
+            </div>
+
+            <div class="probe-list" id="probeList"></div>
+          </div>
+
+          <!-- Realtime Trace Log -->
+          <div class="card" style="padding: 14px 16px;">
+            <div class="card-head" style="margin-bottom: 8px;">
+              <div class="card-title" style="font-size: 13.5px;">实时执行回执（100% 本机离线运行）</div>
+              <button id="btnCheckUpdate" class="btn" style="padding: 3px 10px; font-size: 11px;">检查更新</button>
+            </div>
+            <div id="logBox" class="log-box">
+              <div class="log-line-ok">[21:58:12] 18 项环境安全自检通过（17 通过 / 1 跳过），硬件级防泄漏就绪。</div>
+              <div>[21:58:12] 防火墙规则 WANHE-ClaudeGuard-Lockdown：已放行；2 秒进程守卫（Desktop + CLI）在线。</div>
+            </div>
+          </div>
+
+          <!-- WANHE AI Ecosystem Card (mirrors final_step_25.png) -->
+          <div class="wanhe-banner">
+            <div class="wanhe-banner-text">
+              <strong>工具管住本机不漏 IP · 纯净家宽与稳号管住源头不风控</strong>
+              <span>如检出机房 ASN、48h IP 频繁漂移或触发 KYC，可一键体检或配齐独享静态家宽</span>
+            </div>
+            <div class="wanhe-banner-actions">
+              <button id="btnOpenNetCheck" class="btn" style="padding: 6px 12px; font-size: 12px;">在线测速体检</button>
+              <button id="btnOpenWanheNet" class="btn btn-primary" style="padding: 6px 13px; font-size: 12px;">防封家宽 / 稳号</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: TOOLKIT -->
+    <section id="view-toolkit" class="view">
+      <div class="tools-grid">
+        <button class="tool-tile" data-tool="fingerprint">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12C2 6.5 6.5 2 12 2a10 10 0 0 1 8 4"/><path d="M5 19.5C5.5 18 6 15 6 12c0-.7.12-1.37.34-2"/><path d="M17.29 21.02c.12-.6.43-2.3.5-3.02"/><path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4"/></svg>
+          <div class="tool-tile-title">设备指纹只读体检</div>
+          <div class="tool-tile-desc">核查本机系统语言、时区、网络接口与 Claude 指纹一致性</div>
+        </button>
+        <button class="tool-tile" data-tool="cli-info">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+          <div class="tool-tile-title">Claude Code CLI 体检</div>
+          <div class="tool-tile-desc">检测本机 claude.exe / npm 路径、环境变量与防封拦截状态</div>
+        </button>
+        <button class="tool-tile" data-tool="set-region">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+          <div class="tool-tile-title">出口国家一键自适应</div>
+          <div class="tool-tile-desc">切换其他国家节点后，一键重新锁定国家、时区与地区格式</div>
+        </button>
+        <button class="tool-tile" data-tool="open-safe">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+          <div class="tool-tile-title">一次性无痕隔离浏览器</div>
+          <div class="tool-tile-desc">在独立临时配置目录中打开链接，关闭窗口后立即销毁</div>
+        </button>
+        <button class="tool-tile" data-tool="snapshot-export">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <div class="tool-tile-title">导出加密账号快照 (.csnap)</div>
+          <div class="tool-tile-desc">把已归档槽位打包加密备份，方便跨机迁移与容灾</div>
+        </button>
+        <button class="tool-tile" data-tool="snapshot-import">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          <div class="tool-tile-title">导入加密账号快照 (.csnap)</div>
+          <div class="tool-tile-desc">将加密快照无损恢复至空闲隔离槽位，免重新认证</div>
+        </button>
+      </div>
+      <div class="card">
+        <div class="card-head" style="margin-bottom: 10px;">
+          <div class="card-title">工具执行输出（仅保留在本机）</div>
+        </div>
+        <textarea id="toolOutput" class="tool-output" readonly>点击上方任一安全工具即可运行，所有结果仅在本机展示。</textarea>
+      </div>
+    </section>
+
+    <!-- TAB 3: RULES -->
+    <section id="view-rules" class="view">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <div class="card-title">非关键安检项自定义配置</div>
+            <div class="card-sub">代理内核、TUN 网卡、出口国家、防火墙锁死与 2 秒保镖为硬性必过项，不可关闭</div>
+          </div>
+          <div style="display:flex; gap:8px;">
+            <button id="btnRulesReset" class="btn">恢复默认</button>
+            <button id="btnRulesSave" class="btn btn-primary">保存并重新安检</button>
+          </div>
+        </div>
+        <div class="rules-grid" id="rulesGrid"></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- Safe Restore Modal -->
+<div id="restoreModal" class="modal-backdrop">
+  <div class="modal">
+    <div style="display:flex; align-items:center; justify-content:space-between;">
+      <h2 style="font-size:17px; font-weight:700;">安全断连并一键还原日常系统</h2>
+      <span class="pill pill-warn">原子顺序执行</span>
+    </div>
+    <p style="font-size:12.5px; color:var(--text-secondary); margin-top:6px;">
+      为防止还原中国时区、地区与 IPv6 时发生瞬间漏 IP，系统将严格按以下 4 步顺序执行：
+    </p>
+    <div class="step-list">
+      <div class="step-item"><span class="step-num">1</span><div><strong>先启用防火墙硬锁死</strong>：立刻阻断 Claude 桌面版与 Claude Code CLI 的全部出站流量。</div></div>
+      <div class="step-item"><span class="step-num">2</span><div><strong>清零全部 Claude 与 CLI 进程</strong>：强杀 <code>Claude.exe</code>、<code>claude.exe</code> 及 <code>@anthropic-ai/claude-code</code> 进程并核验 0 残留。</div></div>
+      <div class="step-item"><span class="step-num">3</span><div><strong>安全还原 Windows 原始基线</strong>：恢复原始时区（中国标准时间）、<code>zh-CN</code> 地区格式、原始网卡 IPv6 与 DNS 缓存。</div></div>
+      <div class="step-item"><span class="step-num">4</span><div><strong>保持锁死防误触</strong>：日常使用国内软件完全恢复原样，同时 Claude/CLI 继续保持断网锁死，手滑误点也绝对连不出去。</div></div>
+    </div>
+    <div class="modal-actions">
+      <button id="btnCancelRestore" class="btn">取消</button>
+      <button id="btnConfirmRestore" class="btn btn-primary">确认安全断连并还原</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const IS_HOSTED = Boolean(window.chrome && window.chrome.webview);
+function postHost(action, payload = {}) {
+  if (IS_HOSTED) {
+    window.chrome.webview.postMessage({ action, ...payload });
+  } else {
+    handleDemoAction(action, payload);
+  }
+}
+
+const PROXIES = [
+  { tag: 'clash-verge', label: 'Clash Verge' },
+  { tag: 'flclash', label: 'FlClash' },
+  { tag: 'sing-box', label: 'sing-box' },
+  { tag: 'clashx', label: 'ClashX' },
+  { tag: 'surge', label: 'Surge' },
+  { tag: 'wireguard', label: 'WireGuard' },
+  { tag: 'other', label: '其他 TUN 客户端' },
+  { tag: 'auto', label: '自动识别' }
+];
+
+const PROBE_CATS = {
+  '代理内核':'网络','TUN网卡':'网络','出口IP':'网络','IP一致':'网络',
+  '时区':'环境','地区':'环境','IPv6':'防漏','DNS':'防漏','WebRTC':'防漏',
+  '保镖':'守护','规则置顶':'守护','客户端语言':'环境','ASN属性':'网络','生态可达性':'网络',
+  'IP纯净度':'信誉','IP代理标记':'信誉','IP机房属性':'信誉','IP黑名单':'信誉'
+};
+const REP_NAMES = new Set(['IP纯净度','IP代理标记','IP机房属性','IP黑名单']);
+const OPTIONAL_RULES = ['IP一致','DNS','WebRTC','客户端语言','ASN属性','生态可达性','IP纯净度','IP代理标记','IP机房属性','IP黑名单'];
+
+let state = {
+  locked: false,
+  envReady: true,
+  currentAccount: 'A',
+  archived: ['A', 'B'],
+  accMeta: { B: 'dev-backup · 11-28' },
+  proxyMode: 'clash-verge',
+  filter: 'all',
+  baseline: '中国标准时间 · zh-CN · IPv6(2)',
+  disabledRules: [],
+  checks: [
+    { name: '代理内核', state: 'ok', detail: 'Clash Verge (verge-mihomo) 运行中' },
+    { name: 'TUN网卡', state: 'ok', detail: '198.18.0.x 虚拟网卡已接管' },
+    { name: '出口IP', state: 'ok', detail: 'US · 洛杉矶静态住宅段' },
+    { name: 'IP一致', state: 'ok', detail: '与上次及 48h 历史完全一致' },
+    { name: '时区', state: 'ok', detail: 'America/Los_Angeles (UTC-8)' },
+    { name: '地区', state: 'ok', detail: 'en-US 与目标区一致' },
+    { name: 'IPv6', state: 'ok', detail: '所有物理网卡 IPv6 旁路已关闭' },
+    { name: 'DNS', state: 'ok', detail: 'Fake-IP 198.18.0.x 隧道接管' },
+    { name: 'WebRTC', state: 'ok', detail: '多节点 STUN 交叉探测 0 泄漏' },
+    { name: '保镖', state: 'ok', detail: 'Desktop + CLI 2s 断网急停在线' },
+    { name: '规则置顶', state: 'ok', detail: 'Anthropic / Claude 生态已置顶' },
+    { name: '客户端语言', state: 'ok', detail: 'en-US' },
+    { name: 'ASN属性', state: 'ok', detail: 'Residential ISP (非机房)' },
+    { name: '生态可达性', state: 'ok', detail: 'claude.ai / api.anthropic.com 200' },
+    { name: 'IP纯净度', state: 'ok', detail: '低风险评分 (0.04)' },
+    { name: 'IP代理标记', state: 'ok', detail: '未检出公开代理池标记' },
+    { name: 'IP机房属性', state: 'ok', detail: '非数据中心 ASN' },
+    { name: 'IP黑名单', state: 'skip', detail: '未配置第三方信誉源' }
+  ]
+};
+
+function iconSvg(kind) {
+  if (kind === 'ok') return '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ok-accent)" stroke-width="2.2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>';
+  if (kind === 'warn') return '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--warn-accent)" stroke-width="2.2"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>';
+  if (kind === 'fail') return '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--err-accent)" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>';
+  return '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--text-muted)" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="8" y1="12" x2="16" y2="12"/></svg>';
+}
+
+function appendLog(msg, kind = 'info') {
+  const box = document.getElementById('logBox');
+  const d = new Date();
+  const ts = [d.getHours(), d.getMinutes(), d.getSeconds()].map(n => String(n).padStart(2, '0')).join(':');
+  const div = document.createElement('div');
+  if (kind === 'ok') div.className = 'log-line-ok';
+  if (kind === 'warn') div.className = 'log-line-warn';
+  if (kind === 'err') div.className = 'log-line-err';
+  div.textContent = `[${ts}] ${msg}`;
+  box.prepend(div);
+  while (box.children.length > 5) box.removeChild(box.lastChild);
+}
+
+function renderAll() {
+  // 1. Hero Lock / Guard State
+  const heroIcon = document.getElementById('heroIcon');
+  const heroTitle = document.getElementById('heroTitle');
+  const heroDesc = document.getElementById('heroDesc');
+  const lockPill = document.getElementById('lockPill');
+  const btnLock = document.getElementById('btnLockToggle');
+  const boxDesktop = document.getElementById('boxDesktop');
+  const boxCli = document.getElementById('boxCli');
+  const tagDesktop = document.getElementById('tagDesktop');
+  const tagCli = document.getElementById('tagCli');
+  const metaDesktop = document.getElementById('metaDesktop');
+  const metaCli = document.getElementById('metaCli');
+
+  if (state.locked || !state.envReady) {
+    heroIcon.className = 'hero-icon locked';
+    heroIcon.innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>';
+    heroTitle.textContent = state.locked ? '已强制熔断锁死 · 禁止出站' : '环境未达标 · 已强制锁死';
+    heroDesc.textContent = 'Windows 防火墙 + 进程守卫已切断 Claude 桌面版与 CLI 一切连接';
+    lockPill.className = 'pill pill-err';
+    lockPill.innerHTML = '<span class="dot"></span>已锁死';
+    boxDesktop.className = 'target-box locked';
+    boxCli.className = 'target-box locked';
+    tagDesktop.className = 'probe-badge fail'; tagDesktop.textContent = '已阻断';
+    tagCli.className = 'probe-badge fail'; tagCli.textContent = '已阻断';
+    metaDesktop.textContent = 'Claude.exe 防火墙禁止出站';
+    metaCli.textContent = 'claude / node 防火墙禁止出站';
+    btnLock.className = 'btn btn-ok-soft';
+    btnLock.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>复检通过后解锁';
+  } else {
+    heroIcon.className = 'hero-icon';
+    heroIcon.innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>';
+    heroTitle.textContent = '环境已达标 · 允许安全运行';
+    heroDesc.textContent = '防火墙同步在线，2 秒高频守护 Claude 桌面版与 CLI';
+    lockPill.className = 'pill pill-ok';
+    lockPill.innerHTML = '<span class="dot"></span>已解锁';
+    boxDesktop.className = 'target-box ok';
+    boxCli.className = 'target-box ok';
+    tagDesktop.className = 'probe-badge ok'; tagDesktop.textContent = '已放行';
+    tagCli.className = 'probe-badge ok'; tagCli.textContent = '已守护';
+    metaDesktop.textContent = '防火墙规则: 放行 · 2s 断网急停';
+    metaCli.textContent = 'claude.exe / node · 同步防漏保护';
+    btnLock.className = 'btn btn-danger-soft';
+    btnLock.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>强制锁死并切断连接';
+  }
+
+  document.getElementById('baselineInfo').textContent = state.baseline;
+  document.getElementById('currentSlotBadge').textContent = state.currentAccount === 'none' ? '当前：未初始化' : `当前：账号 ${state.currentAccount}`;
+
+  // 2. Vault Cards
+  const vg = document.getElementById('vaultGrid');
+  vg.innerHTML = '';
+  ['A', 'B', 'C', 'D'].forEach(slot => {
+    const active = state.currentAccount === slot;
+    const archived = state.archived.includes(slot);
+    const btn = document.createElement('button');
+    btn.className = 'vault-card' + (active ? ' active' : '');
+    btn.disabled = state.locked || !state.envReady;
+    const badge = active
+      ? '<span class="probe-badge ok">运行中</span>'
+      : (archived ? '<span class="probe-badge skip">已建档</span>' : '<span class="probe-badge skip">空槽位</span>');
+    const sub = active ? '当前独立隔离卷' : (archived ? (state.accMeta[slot] || '独立快照就绪') : '点击初始化独立槽位');
+    btn.innerHTML = `
+      <div class="vault-top"><span class="vault-letter">${slot}</span>${badge}</div>
+      <div class="vault-label">独立账号 ${slot}</div>
+      <div class="vault-sub">${sub}</div>`;
+    btn.onclick = () => postHost('switch', { slot });
+    vg.appendChild(btn);
+  });
+
+  // 3. Proxy Popover Menu
+  const curProxy = PROXIES.find(p => p.tag === state.proxyMode) || PROXIES[0];
+  document.getElementById('proxyTriggerText').textContent = curProxy.label;
+  const pm = document.getElementById('proxyMenu');
+  pm.innerHTML = '';
+  PROXIES.forEach(p => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'select-opt' + (p.tag === state.proxyMode ? ' selected' : '');
+    b.innerHTML = `<span>${p.label}</span>${p.tag === state.proxyMode ? '<span>✓</span>' : ''}`;
+    b.onclick = () => {
+      state.proxyMode = p.tag;
+      pm.classList.remove('open');
+      renderAll();
+      postHost('set-client', { client: p.tag });
+    };
+    pm.appendChild(b);
+  });
+
+  // 4. 18-Probe Checklist & Score
+  const passCount = state.checks.filter(c => c.state === 'ok').length;
+  const failCount = state.checks.filter(c => c.state === 'fail').length;
+  const warnCount = state.checks.filter(c => c.state === 'warn').length;
+  const pct = Math.round((passCount / state.checks.length) * 100);
+  document.getElementById('auditPct').textContent = `${pct}%`;
+  document.getElementById('auditFrac').textContent = `${passCount} / ${state.checks.length} 已就绪`;
+  const bar = document.getElementById('auditBar');
+  bar.style.width = `${pct}%`;
+  bar.className = 'progress-fill' + (failCount > 0 ? ' err' : (warnCount > 0 ? ' warn' : ''));
+
+  const list = document.getElementById('probeList');
+  list.innerHTML = '';
+  const visible = state.checks.filter(c => {
+    if (state.filter === 'core') return !REP_NAMES.has(c.name);
+    if (state.filter === 'rep') return REP_NAMES.has(c.name);
+    if (state.filter === 'issue') return c.state !== 'ok';
+    return true;
+  });
+  visible.forEach(c => {
+    const labelMap = { ok: '通过', warn: '警告', fail: '阻断', skip: '跳过' };
+    const row = document.createElement('div');
+    row.className = `probe-row ${c.state}`;
+    row.title = c.detail;
+    row.innerHTML = `
+      <span class="probe-icon">${iconSvg(c.state)}</span>
+      <span class="probe-name-wrap">
+        <span class="probe-cat">[${PROBE_CATS[c.name] || '系统'}]</span>
+        <span class="probe-name">${c.name}</span>
+      </span>
+      <span class="probe-detail">${c.detail}</span>
+      <span class="probe-badge ${c.state}">${labelMap[c.state] || '等待'}</span>`;
+    list.appendChild(row);
+  });
+
+  // 5. Rules Grid
+  const rg = document.getElementById('rulesGrid');
+  rg.innerHTML = '';
+  OPTIONAL_RULES.forEach(name => {
+    const enabled = !state.disabledRules.includes(name);
+    const row = document.createElement('div');
+    row.className = 'rule-row';
+    row.innerHTML = `<span>${name}</span><button type="button" class="switch ${enabled ? 'on' : ''}" aria-pressed="${enabled}"></button>`;
+    row.querySelector('button').onclick = () => {
+      if (state.disabledRules.includes(name)) state.disabledRules = state.disabledRules.filter(x => x !== name);
+      else state.disabledRules.push(name);
+      renderAll();
+    };
+    rg.appendChild(row);
+  });
+}
+
+// Demo handlers when previewed standalone in browser
+function handleDemoAction(action, payload) {
+  if (action === 'lock') {
+    state.locked = true;
+    renderAll();
+    appendLog('已启用防火墙硬锁死 WANHE-ClaudeGuard-Lockdown，并切断 Claude 桌面版与 Claude Code CLI 连接。', 'err');
+  } else if (action === 'unlock') {
+    state.locked = false;
+    state.envReady = true;
+    renderAll();
+    appendLog('18 项安检复核通过，已解除防火墙锁死并恢复 2 秒进程守卫。', 'ok');
+  } else if (action === 'restore-system') {
+    state.locked = true;
+    renderAll();
+    appendLog('安全还原完成：① 已先锁死防火墙并清零 Desktop/CLI 进程 → ② 已还原中国标准时间、zh-CN 与原始网卡 IPv6。', 'warn');
+  } else if (action === 'refresh') {
+    appendLog('已重新完成 18 项系统级防封探针检测（17 通过 / 1 跳过）。', 'ok');
+  } else if (action === 'switch') {
+    state.currentAccount = payload.slot;
+    if (!state.archived.includes(payload.slot)) state.archived.push(payload.slot);
+    renderAll();
+    appendLog(`已完成切换前复检，隔离数据卷已原子切换至独立账号 ${payload.slot}。`, 'ok');
+  } else if (action === 'open-url') {
+    window.open(payload.url, '_blank');
+  } else {
+    appendLog(`已发送指令：${action}`, 'info');
+  }
+}
+
+// Receive live updates from C# WebView2 host
+if (IS_HOSTED) {
+  window.chrome.webview.addEventListener('message', (ev) => {
+    const msg = ev.data || {};
+    if (msg.type === 'state') {
+      Object.assign(state, msg.payload || {});
+      renderAll();
+    } else if (msg.type === 'log') {
+      appendLog(msg.text || '', msg.kind || 'info');
+    } else if (msg.type === 'tool-output') {
+      document.getElementById('toolOutput').value = msg.text || '';
+    }
+  });
+}
+
+// Event bindings
+document.querySelectorAll('.nav-tab').forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll('.nav-tab').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById(`view-${btn.dataset.tab}`).classList.add('active');
+  };
+});
+
+document.querySelectorAll('.fpill').forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll('.fpill').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    state.filter = btn.dataset.filter;
+    renderAll();
+  };
+});
+
+document.getElementById('btnTheme').onclick = () => {
+  const dark = document.documentElement.classList.toggle('dark');
+  document.getElementById('iconSun').style.display = dark ? 'none' : 'block';
+  document.getElementById('iconMoon').style.display = dark ? 'block' : 'none';
+};
+
+document.getElementById('proxyTrigger').onclick = (e) => {
+  e.stopPropagation();
+  document.getElementById('proxyMenu').classList.toggle('open');
+};
+document.addEventListener('click', () => document.getElementById('proxyMenu').classList.remove('open'));
+
+document.getElementById('btnRefresh').onclick = () => postHost('refresh');
+document.getElementById('btnFixTop').onclick = () => postHost('fix');
+document.getElementById('btnLockToggle').onclick = () => postHost(state.locked ? 'unlock' : 'lock');
+document.getElementById('btnRestoreTop').onclick = () => document.getElementById('restoreModal').classList.add('open');
+document.getElementById('btnCancelRestore').onclick = () => document.getElementById('restoreModal').classList.remove('open');
+document.getElementById('btnConfirmRestore').onclick = () => {
+  document.getElementById('restoreModal').classList.remove('open');
+  postHost('restore-system');
+};
+document.getElementById('btnDiag').onclick = () => postHost('export-diagnostics');
+document.getElementById('btnCheckUpdate').onclick = () => postHost('check-update');
+document.getElementById('btnOpenNetCheck').onclick = () => postHost('open-url', { url: 'https://ai.wanhe.info/tools/network-check/' });
+document.getElementById('btnOpenWanheNet').onclick = () => postHost('open-url', { url: 'https://ai.wanhe.info/network-env/' });
+document.getElementById('flclashPort').addEventListener('blur', (e) => postHost('set-flclash-controller', { port: e.target.value.trim() || 'auto' }));
+document.querySelectorAll('.tool-tile').forEach(btn => {
+  btn.onclick = () => {
+    document.getElementById('toolOutput').value = `正在执行 ${btn.dataset.tool} ...`;
+    postHost('tool', { command: btn.dataset.tool });
+  };
+});
+document.getElementById('btnRulesReset').onclick = () => { state.disabledRules = []; renderAll(); };
+document.getElementById('btnRulesSave').onclick = () => postHost('set-check-config', { disabled: state.disabledRules });
+
+// Support URL query ?theme=dark&locked=1 for instant visual preview screenshots
+const qs = new URLSearchParams(location.search);
+if (qs.get('theme') === 'dark') {
+  document.documentElement.classList.add('dark');
+  document.getElementById('iconSun').style.display = 'none';
+  document.getElementById('iconMoon').style.display = 'block';
+}
+if (qs.get('locked') === '1') {
+  state.locked = true;
+}
+
+renderAll();
+if (IS_HOSTED) postHost('init');
+</script>
+</body>
+</html>

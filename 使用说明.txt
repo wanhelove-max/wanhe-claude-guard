@@ -1,19 +1,18 @@
-﻿WANHE Claude 防封守护 · Windows 一键版 (v1.10.0)
-官网免费工具页：https://ai.wanhe.info/tools/claude-guard/
+﻿WANHE AI · Claude 防封守护 v2.0.0（现代 WebView2 桌面版 · Windows x64）
+官网图文使用教程：https://ai.wanhe.info/tools/claude-guard/
 
-【快速上手】
-1. 把整个 ZIP 解压到任意文件夹，双击 WANHE-ClaudeGuard.exe 即可打开安全工作台。
-2. 首次使用时，先安装 Claude 桌面版并在代理客户端中开启 TUN 模式，然后在主界面右上角点击「完成首次配置」。
-3. 弹窗确认后会申请 Windows 管理员授权，自动按需配置时区、关闭网卡 IPv6、清理 DNS 缓存并启用断网急停后台守护。
-4. 全部硬性安全项变绿后，即可在 A / B / C / D 四个独立隔离槽位间安全切换，防止 IP 泄漏与账号串号。
+【5 步快速上手】
+1. 把整个 ZIP 解压到任意目录（请确保 WANHE-ClaudeGuard.exe 与同级 3 个 WebView2 DLL 在同一文件夹内），双击 WANHE-ClaudeGuard.exe 启动。
+2. 首次使用前，先安装 Claude 桌面版并在代理客户端（Clash Verge / FlClash / sing-box 等）中开启 TUN 模式。
+3. 在主界面点击右上角「一键修复环境」：程序会先自动把您电脑原本的时区（中国标准时间）、地区格式（zh-CN）和 IPv6 网卡名单备份到 system-baseline.json，再自动完成环境对齐并注册 2 秒高频守卫。
+4. 18 项硬性安检全部绿灯后，点击「复检通过后解锁」并在 A / B / C / D 独立隔离槽位中安全使用 Claude 桌面版与 Claude Code CLI。
+5. 用完想切回国内日常使用？直接点顶栏黄色按钮「断连并还原日常系统」：
+   ① 先在 Windows 防火墙 + Hosts 层 0 毫秒硬锁死 Claude 桌面版与 Claude Code CLI 出站；
+   ② 强杀全部 Claude.exe / claude.exe / @anthropic-ai/claude-code 进程并核验 0 残留；
+   ③ 确认彻底断联后，安全还原您的原始中国时区、zh-CN 地区格式、原始 IPv6 网卡与 DNS；
+   ④ 还原后 Claude 与 CLI 仍保持防火墙锁死态，防止日常手滑误点导致漏 IP 封号。
 
-【安全与透明说明】
-- 全部 18 项检查、加密快照与断网急停均在你的本机离线执行，绝不上传任何账号密码或凭据。
-- 本单文件 EXE 由本机开源脚本编译且无商业代码签名证书，Windows SmartScreen 首次打开可能提示“未知发布者”；可通过官网提供的 SHA-256 核验，或直接使用 Source\Build.ps1 自行从源码重新编译。
-- 如检测到出口 IP 频繁漂移或归属机房段，建议配合在线体检页（https://ai.wanhe.info/tools/network-check/）与静态家宽/软路由方案（https://ai.wanhe.info/network-env/）。
-
-【开源许可与上游致谢】
-本发行版基于开源项目 YOURSJEYO/claude-switcher v1.10.0（https://github.com/YOURSJEYO/claude-switcher）重设计 Windows WPF 界面并打包。
-原项目与本修改版均遵循 GNU AGPL-3.0-only 开源许可证（全文见同目录 LICENSE）。
-本包 Source 目录包含完整的对应源代码、上游备份文件（*.upstream）及 Build.ps1；公开源码仓库同步发布于 https://github.com/wanhelove-max/wanhe-claude-guard。
-转发请保留完整压缩包与 LICENSE。
+【安全边界与开源许可（GNU AGPL-3.0-only）】
+- 全部安检、防火墙锁死、2 秒进程守卫与一键还原均 100% 在本机运行，绝不上传任何账号密码或凭据。
+- 本单文件 EXE 无商业代码签名，首次打开若遇 Windows SmartScreen 提示，可核对官网 SHA-256 或直接运行 Source\Build.ps1 从公开源码自编译。
+- 本项目基于开源项目 YOURSJEYO/claude-switcher v1.10.0（https://github.com/YOURSJEYO/claude-switcher）重构为现代 Edge WebView2 桌面界面，并新增 Claude Desktop + Claude Code CLI 防火墙硬锁死、2 秒全家族守卫与 4 步原子安全还原引擎；同样完全遵循 GNU AGPL-3.0-only 开源协议发布（全文见 LICENSE，完整源码见 Source/ 与 https://github.com/wanhelove-max/wanhe-claude-guard）。

@@ -1,18 +1,17 @@
-﻿# Claude 保镖 (Windows) —— 代理离线时自动关闭 Claude
-# 由安装器注册为计划任务,登录时启动,隐藏窗口常驻
+﻿# SPDX-License-Identifier: AGPL-3.0-only
+# WANHE Claude Guard v2.0 后台急停保镖 (Windows)
+# 2 秒高频巡检：在 LOCKED 锁死态 或 代理内核/TUN 掉线时，同时强杀 Claude 桌面版 + Claude Code CLI
 $ErrorActionPreference = 'SilentlyContinue'
-$BASE = Join-Path $env:USERPROFILE ".claude-switcher"
-$LOG = Join-Path $BASE "bodyguard.log"
+$BASE = Join-Path $env:USERPROFILE '.claude-switcher'
+$LOG = Join-Path $BASE 'bodyguard.log'
+$LOCK_FILE = Join-Path $BASE 'lockdown.state'
 New-Item -ItemType Directory -Force -Path $BASE | Out-Null
 
-# 代理模式:优先读脚本同目录,其次读安装器写入的 proxy-mode.txt;缺失时按旧版 Clash Verge 行为
-$modeFile = if ($PSScriptRoot) { Join-Path $PSScriptRoot "proxy-mode.txt" } else { '' }
-if (-not $modeFile -or -not (Test-Path $modeFile)) { $modeFile = Join-Path $BASE "proxy-mode.txt" }
-$PROXY_MODE = if (Test-Path $modeFile) { Get-Content $modeFile -Raw } else { '' }
-if ($PROXY_MODE) { $PROXY_MODE = $PROXY_MODE.Trim() }
+$modeFile = if ($PSScriptRoot) { Join-Path $PSScriptRoot 'proxy-mode.txt' } else { '' }
+if (-not $modeFile -or -not (Test-Path $modeFile)) { $modeFile = Join-Path $BASE 'proxy-mode.txt' }
+$PROXY_MODE = if (Test-Path $modeFile) { (Get-Content $modeFile -Raw).Trim() } else { 'clash-verge' }
 if (-not $PROXY_MODE) { $PROXY_MODE = 'clash-verge' }
 
-# TUN 在线判定:198.18 假IP段优先,否则回退到任意 Up 状态的虚拟网卡(兼容 Astrill/WireGuard/OpenVPN 等)
 function Get-TunStatus {
     if (Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.IPAddress -like '198.18.*' }) {
         return @{ up = $true; detail = '198.18 假IP段' }
@@ -22,7 +21,6 @@ function Get-TunStatus {
     return @{ up = $false; detail = '不在线' }
 }
 
-# 客户端进程/服务在线判定:auto 与 other 只依赖 TUN,不要求特定进程(避免误杀)
 function Test-ClientAlive {
     switch ($PROXY_MODE) {
         'clash-verge' { return [bool](Get-Process -Name 'verge-mihomo' -ErrorAction SilentlyContinue) }
@@ -37,12 +35,44 @@ function Test-ClientAlive {
     }
 }
 
+function Stop-AllClaudeTargets([string]$Reason) {
+    $killed = @()
+    # 1. Claude Desktop + Native claude.exe
+    $direct = Get-Process -Name 'Claude' -ErrorAction SilentlyContinue
+    if ($direct) {
+        $direct | Stop-Process -Force -ErrorAction SilentlyContinue
+        $killed += "Claude($($direct.Count))"
+    }
+    # 2. Node/Bun/Deno running @anthropic-ai/claude-code CLI
+    $cliProcs = Get-CimInstance Win32_Process -Filter "Name='node.exe' OR Name='bun.exe' OR Name='deno.exe' OR Name='claude.exe'" -ErrorAction SilentlyContinue
+    $cliHit = 0
+    foreach ($pr in $cliProcs) {
+        $cmd = [string]$pr.CommandLine
+        $nm = [string]$pr.Name
+        if ($nm -ieq 'claude.exe' -or $cmd -match '@anthropic-ai[\\/]+claude-code|claude-code[\\/]+cli|node_modules[\\/]+@anthropic-ai|bin[\\/]+claude(\.js|\.cmd)?\b') {
+            Stop-Process -Id $pr.ProcessId -Force -ErrorAction SilentlyContinue
+            $cliHit++
+        }
+    }
+    if ($cliHit -gt 0) { $killed += "ClaudeCodeCLI($cliHit)" }
+    if ($killed.Count -gt 0) {
+        "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') [$Reason] 已自动熔断终止: $($killed -join ', ')" | Out-File -Append -Encoding utf8 $LOG
+    }
+}
+
 $offline = $false
 while ($true) {
     if (Test-Path $modeFile) {
         $currentMode = (Get-Content $modeFile -Raw).Trim()
         if ($currentMode) { $script:PROXY_MODE = $currentMode }
     }
+    $lockState = if (Test-Path $LOCK_FILE) { (Get-Content $LOCK_FILE -Raw).Trim() } else { '' }
+    if ($lockState -eq 'LOCKED') {
+        Stop-AllClaudeTargets 'LOCKDOWN_BLOCK'
+        Start-Sleep -Seconds 2
+        continue
+    }
+
     $tun = Get-TunStatus
     $clientUp = Test-ClientAlive
     $alive = $tun.up -and $clientUp
@@ -53,13 +83,9 @@ while ($true) {
             "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') 代理离线(模式=$PROXY_MODE, TUN=$($tun.detail), 客户端=$clientState)" | Out-File -Append -Encoding utf8 $LOG
             $offline = $true
         }
-        $p = Get-Process -Name 'Claude' -ErrorAction SilentlyContinue
-        if ($p) {
-            $p | Stop-Process -Force
-            "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') 代理离线(内核或TUN丢失),已自动关闭 Claude" | Out-File -Append -Encoding utf8 $LOG
-        }
+        Stop-AllClaudeTargets 'PROXY_TUN_OFFLINE'
     } else {
         $offline = $false
     }
-    Start-Sleep -Seconds 10
+    Start-Sleep -Seconds 2
 }
