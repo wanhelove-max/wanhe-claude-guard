@@ -1,5 +1,7 @@
-﻿# Claude 账号切换器 - Windows 核心脚本
-# 用法: powershell -NoProfile -File claude-switch.ps1 check|checkdetail|status|switch A|B|C|D|fix|set-region|set-client|get-flclash-controller|set-flclash-controller|check-update|update-now
+﻿# SPDX-License-Identifier: AGPL-3.0-only
+# Modified by WANHE AI on 2026-12-01 — based on YOURSJEYO/claude-switcher v1.10.0 (AGPL-3.0-only)
+# Claude 账号切换器 - Windows 核心脚本 (WANHE Claude Guard v2.0.0)
+# 用法: powershell -NoProfile -File claude-switch.ps1 check|checkdetail|check-json|status|switch A|B|C|D|fix|set-region|set-client|patch-disabled-checks|get-flclash-controller|set-flclash-controller|check-update|update-now
 $ErrorActionPreference = 'Continue'
 try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch {}
 
@@ -11,11 +13,34 @@ $LOCALE_TARGET = "en-US"               # 地区格式目标(安装/set-region �
 $PROXY_GROUP = "GLOBAL"                # Clash 代理组名
 # =======================================================
 
-$BASE = Join-Path $env:USERPROFILE ".claude-switcher"
+function Read-ValidatedOverrides {
+    $patterns = @{
+        PROXY_MODE='clash-verge|flclash|sing-box|clashx|surge|wireguard|other|auto'
+        COUNTRY_TARGET='[A-Z]{2}'
+        TZ_TARGET='[A-Za-z0-9 .()+_-]{1,80}'
+        LOCALE_TARGET='[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8}){0,3}'
+        PROXY_GROUP='[\p{L}\p{N} .()+_-]{1,100}'
+    }
+    foreach ($name in $patterns.Keys) {
+        $value = [Environment]::GetEnvironmentVariable('WANHE_OVERRIDE_' + $name)
+        if ($null -eq $value) { continue }
+        if ($value -cnotmatch ('\A(?:' + $patterns[$name] + ')\z')) { throw "Invalid override: $name" }
+        Set-Variable -Scope Script -Name $name -Value $value
+    }
+}
+$lockedAudit = $env:WANHE_LOCKED_AUDIT -eq '1'
+if ($lockedAudit) { $env:PSModulePath = [IO.Path]::Combine($PSHOME,'Modules') }
+if ($lockedAudit -or $env:WANHE_HOST_RESOURCE -ceq 'claude-switch.ps1') { Read-ValidatedOverrides }
+$PROFILE_HOME = if (-not [string]::IsNullOrWhiteSpace($env:WANHE_TARGET_PROFILE) -and (Test-Path -LiteralPath $env:WANHE_TARGET_PROFILE -PathType Container)) {
+    [IO.Path]::GetFullPath($env:WANHE_TARGET_PROFILE)
+} else {
+    $env:USERPROFILE
+}
+$BASE = Join-Path $PROFILE_HOME ".claude-switcher"
 function Find-ClaudeMsixDataPath {
-    $msixRoot = Join-Path $env:LOCALAPPDATA "Claude-Data"
+    $msixRoot = Join-Path $PROFILE_HOME "AppData\Local\Claude-Data"
     try {
-        $pkg = Get-AppxPackage -Name 'Claude' -ErrorAction SilentlyContinue | Select-Object -First 1
+        $pkg = Get-AppxPackage -Name '*Claude*' -ErrorAction SilentlyContinue | Select-Object -First 1
         if ($pkg -and $pkg.PackageFamilyName) {
             return (Join-Path $msixRoot ([string]$pkg.PackageFamilyName))
         }
@@ -25,24 +50,32 @@ function Find-ClaudeMsixDataPath {
     return $null
 }
 function Find-ClaudeDataPath {
-    $legacy = Join-Path $env:APPDATA "Claude"
-    if (Test-Path -LiteralPath $legacy) { return $legacy }
+    $legacy = Join-Path $PROFILE_HOME "AppData\Roaming\Claude"
     $msix = Find-ClaudeMsixDataPath
+    # Prefer MSIX Claude-Data when MSIX data exists and legacy either doesn't exist or lacks Electron session storage
+    if ($msix -and (Test-Path -LiteralPath $msix -PathType Container)) {
+        $legacyHasSession = (Test-Path -LiteralPath (Join-Path $legacy 'Local Storage')) -or (Test-Path -LiteralPath (Join-Path $legacy 'Network\Cookies')) -or (Test-Path -LiteralPath (Join-Path $legacy 'Cookies'))
+        $msixHasSession = (Test-Path -LiteralPath (Join-Path $msix 'Local Storage')) -or (Test-Path -LiteralPath (Join-Path $msix 'Network\Cookies')) -or (Test-Path -LiteralPath (Join-Path $msix 'Cookies'))
+        if ($msixHasSession -or -not $legacyHasSession) { return $msix }
+    }
+    if (Test-Path -LiteralPath $legacy) { return $legacy }
     if ($msix) { return $msix }
     return $legacy
 }
 $DATA = Find-ClaudeDataPath
+$probeRoaming = if ($lockedAudit) { Join-Path $PROFILE_HOME 'AppData\Roaming' } else { $env:APPDATA }
+$probeLocal = if ($lockedAudit) { Join-Path $PROFILE_HOME 'AppData\Local' } else { $env:LOCALAPPDATA }
 $LOG  = Join-Path $BASE "claude-switch.log"
 $CLIENT_LOG = Join-Path $BASE "logs\client.log"
 $CHECK_CONFIG = Join-Path $BASE "checks.json"
 $script:CheckConfig = $null
 $CLASH_DIR = @(
-    (Join-Path $env:APPDATA "io.github.clash-verge-rev.clash-verge-rev"),
-    (Join-Path $env:LOCALAPPDATA "io.github.clash-verge-rev.clash-verge-rev")
+    (Join-Path $probeRoaming "io.github.clash-verge-rev.clash-verge-rev"),
+    (Join-Path $probeLocal "io.github.clash-verge-rev.clash-verge-rev")
 ) | Where-Object { Test-Path $_ } | Select-Object -First 1
-if (-not $CLASH_DIR) { $CLASH_DIR = Join-Path $env:APPDATA "io.github.clash-verge-rev.clash-verge-rev" }
+if (-not $CLASH_DIR) { $CLASH_DIR = Join-Path $probeRoaming "io.github.clash-verge-rev.clash-verge-rev" }
 # check-update / rules-status / diagnose-proxy 必须只读:不在检查路径上创建任何目录
-if ($args.Count -eq 0 -or ($args[0] -ne 'check-update' -and $args[0] -ne 'rules-status' -and $args[0] -ne 'diagnose-proxy')) {
+if (-not $lockedAudit -and $args[0] -ne 'guard-policy' -and ($args.Count -eq 0 -or ($args[0] -ne 'check-update' -and $args[0] -ne 'rules-status' -and $args[0] -ne 'diagnose-proxy'))) {
     New-Item -ItemType Directory -Force -Path "$BASE\accounts" | Out-Null
 }
 
@@ -185,10 +218,31 @@ function Set-CheckConfigFromJson([string]$Json) {
     $tmp = Join-Path $BASE ('.checks-' + [guid]::NewGuid().Guid + '.tmp')
     try {
         [System.IO.File]::WriteAllText($tmp, $jsonOut, (New-Object System.Text.UTF8Encoding($false)))
-        Move-Item -LiteralPath $tmp -Destination $CHECK_CONFIG -Force -ErrorAction Stop
+        if ([IO.File]::Exists($CHECK_CONFIG)) { [IO.File]::Replace($tmp, $CHECK_CONFIG, [NullString]::Value, $true) } else { [IO.File]::Move($tmp, $CHECK_CONFIG) }
     } finally {
         Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
     }
+}
+
+function Set-DisabledChecksFromJson([string]$DisabledArrayJson) {
+    if ([string]::IsNullOrWhiteSpace($DisabledArrayJson) -or $DisabledArrayJson.Length -gt 8192) { throw '禁用项列表为空或过大' }
+    $wrapper = ('{"disabled":' + $DisabledArrayJson + '}') | ConvertFrom-Json -ErrorAction Stop
+    if (@($wrapper.PSObject.Properties).Count -ne 1 -or $wrapper.disabled -isnot [array]) { throw 'disabled must be an array' }
+    $arr = $wrapper.disabled
+    $existing = Get-CheckConfig
+    $payload = [ordered]@{
+        disabled              = $arr
+        allowOptionalFailures = [bool]$existing.allowOptionalFailures
+        logging               = [bool]$existing.logging
+    }
+    if ($null -ne $existing.ipReputation) {
+        $payload['ipReputation'] = [ordered]@{
+            url       = [string]$existing.ipReputation.url
+            threshold = [double]$existing.ipReputation.threshold
+            cacheDays = [int]$existing.ipReputation.cacheDays
+        }
+    }
+    Set-CheckConfigFromJson ([pscustomobject]$payload | ConvertTo-Json -Depth 5 -Compress)
 }
 
 function Test-CheckDisabled([string]$Name) {
@@ -211,6 +265,7 @@ function Get-CheckItemNames {
 }
 
 function Write-ClientLog([string]$Command, [int]$ExitCode, [long]$DurationMs, [string]$Summary = '') {
+    if ($lockedAudit -or $Command -eq 'guard-policy') { return }
     try {
         $config = Get-CheckConfig
         if (-not $config.logging) { return }
@@ -344,18 +399,19 @@ function Get-ProxyName {
     }
 }
 
-# 代理客户端在线判定:按安装时识别的客户端分派;auto 任一命中即活,other 只依赖 TUN
+# 代理客户端在线判定:按安装时识别的客户端分派;auto 任一内核命中即活,other 只依赖 TUN
 function Test-ProxyAlive {
     switch ($PROXY_MODE) {
         'clash-verge' { return [bool](Get-Process -Name 'verge-mihomo' -ErrorAction SilentlyContinue) }
-        'flclash'     { return [bool](Get-Process -Name 'FlClashCore','FlClash' -ErrorAction SilentlyContinue) }
+        # FlClash 必须验证内核进程 FlClashCore（仅打开 GUI 窗口不代表代理流量生效）
+        'flclash'     { return [bool](Get-Process -Name 'FlClashCore' -ErrorAction SilentlyContinue) }
         'sing-box'    { return [bool](Get-Process -Name 'sing-box' -ErrorAction SilentlyContinue) }
         'clashx'      { return [bool](Get-Process -Name 'ClashX' -ErrorAction SilentlyContinue) }
         'surge'       { return [bool](Get-Process -Name 'Surge' -ErrorAction SilentlyContinue) }
         'wireguard'   { return [bool](Get-Service -Name 'WireGuardTunnel*' -ErrorAction SilentlyContinue | Where-Object Status -eq 'Running') }
         'other'       { return $true }
         'auto' {
-            if (Get-Process -Name 'verge-mihomo','FlClashCore','FlClash','sing-box','ClashX','Surge' -ErrorAction SilentlyContinue) { return $true }
+            if (Get-Process -Name 'verge-mihomo','FlClashCore','sing-box','ClashX','Surge' -ErrorAction SilentlyContinue) { return $true }
             return [bool](Get-Service -Name 'WireGuardTunnel*' -ErrorAction SilentlyContinue | Where-Object Status -eq 'Running')
         }
         default { return [bool](Get-Process -Name 'verge-mihomo' -ErrorAction SilentlyContinue) }
@@ -375,7 +431,8 @@ function Set-ClientMode([string]$Mode) {
         return
     }
     $selfPath = $PSCommandPath
-    if (-not $selfPath) { $selfPath = $MyInvocation.MyCommand.Path }
+    if ($env:WANHE_HOST_RESOURCE -ceq 'claude-switch.ps1') { $selfPath = Join-Path $BASE 'claude-switch.ps1' }
+    elseif (-not $selfPath) { $selfPath = $MyInvocation.MyCommand.Path }
     if (-not $selfPath -or -not (Test-Path -LiteralPath $selfPath)) {
         $script:exitCode = 1
         'FAIL:无法定位当前核心脚本'
@@ -404,14 +461,24 @@ function Set-ClientMode([string]$Mode) {
     }
 }
 
-# TUN 在线判定:198.18 假IP段优先,否则回退到任意 Up 状态的虚拟网卡(兼容 Astrill/WireGuard/OpenVPN 等)
+# TUN 在线判定:198.18 假IP段优先,否则要求 Up 状态且携带有效代理路由的非 Tailscale 虚拟网卡
 function Get-TunStatus {
-    if (Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.IPAddress -like '198.18.*' }) {
-        return @{ up = $true; detail = '198.18 假IP段' }
-    }
-    $nic = Get-NetAdapter -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq 'Up' -and ($_.InterfaceDescription -match 'TAP|TUN|WireGuard|Wintun|VPN|Tailscale') }
-    if ($nic) { return @{ up = $true; detail = '通用虚拟网卡' } }
-    return @{ up = $false; detail = '不在线' }
+    try {
+        $indices = @(Get-NetAdapter -ErrorAction Stop | Where-Object {
+            $_.Status -eq 'Up' -and $_.InterfaceDescription -notmatch 'Tailscale' -and $_.Name -notmatch 'Tailscale' -and
+            ($_.InterfaceDescription -match 'TAP|TUN|WireGuard|Wintun|VPN|Mihomo|Clash|Sing-box|Meta' -or $_.Name -match 'Wintun|Mihomo|Clash|sing-box')
+        } | Select-Object -ExpandProperty ifIndex)
+        if ($indices.Count -gt 0) {
+            foreach ($address in '1.1.1.1','208.67.222.222') {
+                $route = @(Find-NetRoute -RemoteIPAddress $address -ErrorAction Stop | Where-Object { $_.DestinationPrefix })
+                if ($route.Count -ne 1 -or $indices -notcontains $route[0].InterfaceIndex) {
+                    return @{ up = $false; detail = '有效 IPv4 路由未走代理网卡' }
+                }
+            }
+            return @{ up = $true; detail = '有效 IPv4 路由已核验' }
+        }
+    } catch {}
+    return @{ up = $false; detail = '无法确认代理网卡或有效路由' }
 }
 function Test-TunUp {
     $t = Get-TunStatus
@@ -456,7 +523,9 @@ function Invoke-ProbeText {
     for ($attempt = 1; $attempt -le $Attempts; $attempt++) {
         # 固定 UA:部分出口查询服务(如 api.ip.sb)会拒绝 curl 的默认 UA。
         # 敏感请求头(如 X-API-Key)经 curl -K - 从 stdin 传递,不进命令行参数与进程列表。
-        $curlArgs = @('-s', '-A', 'claude-switcher/1.0', '--max-time', [string]$TimeoutSec)
+        if ($lockedAudit -and $env:WANHE_CANCEL_UNLOCK -and [IO.File]::Exists($env:WANHE_CANCEL_UNLOCK)) { throw 'Emergency lock cancelled audit' }
+        if (-not (Test-ProxyPathAlive)) { return '' }
+        $curlArgs = @('-q', '-s', '-A', 'claude-switcher/1.0', '--max-time', [string]$TimeoutSec)
         $curlCfg = @()
         if ($Headers.Count -gt 0) {
             $curlArgs += @('-K', '-')
@@ -465,8 +534,9 @@ function Invoke-ProbeText {
                 $curlCfg += ('header = "' + $escaped + '"')
             }
         }
-        $curlArgs += $Url
-        $body = ($curlCfg | & curl.exe @curlArgs 2>$null) -join "`n"
+        if ($Url -notmatch '\Ahttps://[^\r\n]+\z' -or @($Headers | Where-Object { $_ -match '[\x00-\x1f\x7f]' }).Count) { throw 'Invalid probe request' }
+        $curlArgs += @('--proto','=https','--',$Url)
+        $body = ($curlCfg | & (Join-Path ([Environment]::SystemDirectory) 'curl.exe') @curlArgs 2>$null) -join "`n"
         if ((& $Valid $body)) { return $body }
         if ($attempt -lt $Attempts) { Start-Sleep -Milliseconds (400 * $attempt) }
     }
@@ -480,9 +550,24 @@ function Invoke-ProbeCode {
         [int]$Attempts = 6,
         [int]$TimeoutSec = 8
     )
+    $proxyArgs = @()
+    if ($env:WANHE_LOCKED_AUDIT -eq '1') {
+        $cfg = Invoke-ClashApi '/configs' 3
+        if (-not $cfg.ok) { return '000' }
+        $port = 0
+        foreach ($field in 'mixed-port','port','socks-port') {
+            if ([int]::TryParse([string]$cfg.data.$field,[ref]$port) -and $port -ge 1 -and $port -le 65535) {
+                $scheme = if ($field -eq 'socks-port') { 'socks5h' } else { 'http' }
+                $proxyArgs = @('--proxy', ('{0}://127.0.0.1:{1}' -f $scheme,$port), '--noproxy', 'localhost')
+                break
+            }
+        }
+        if ($proxyArgs.Count -eq 0) { return '000' }
+    }
     $code = '000'
     for ($attempt = 1; $attempt -le $Attempts; $attempt++) {
-        $code = ((& curl.exe -s --max-time $TimeoutSec -o NUL -w '%{http_code}' $Url 2>$null) -join '').Trim()
+        if (-not (Test-ProxyPathAlive)) { return '000' }
+        $code = ((& (Join-Path ([Environment]::SystemDirectory) 'curl.exe') -q @proxyArgs -s --max-time $TimeoutSec -o NUL -w '%{http_code}' $Url 2>$null) -join '').Trim()
         if ($code -and $code -ne '000') { return $code }
         if ($attempt -lt $Attempts) { Start-Sleep -Milliseconds (400 * $attempt) }
     }
@@ -697,7 +782,8 @@ function Invoke-SetRegion {
     $locale = Get-CountryLocale $country
 
     $selfPath = $PSCommandPath
-    if (-not $selfPath) { $selfPath = $MyInvocation.MyCommand.Path }
+    if ($env:WANHE_HOST_RESOURCE -ceq 'claude-switch.ps1') { $selfPath = Join-Path $BASE 'claude-switch.ps1' }
+    elseif (-not $selfPath) { $selfPath = $MyInvocation.MyCommand.Path }
     if (-not $selfPath -or -not (Test-Path -LiteralPath $selfPath)) {
         "FAIL:无法定位当前脚本,配置未写入"
         return
@@ -721,21 +807,17 @@ function Invoke-SetRegion {
         return
     }
 
-    $tmp = "$env:TEMP\claude-set-region-$([guid]::NewGuid().Guid).ps1"
     try {
-        $tzEsc = $tzId.Replace("'", "''")
-        $tmpScript = "`$ErrorActionPreference = 'Stop'`r`nSet-TimeZone -Id '$tzEsc'`r`nif ((Get-TimeZone).Id -ne '$tzEsc') { exit 1 }`r`n"
-        $tmpScript | Out-File -Encoding utf8 $tmp
-        $proc = Start-Process powershell -Verb RunAs -Wait -PassThru -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$tmp`""
-        if ($proc -and $proc.ExitCode -eq 0) {
+        $tzExe = Join-Path ([Environment]::SystemDirectory) 'tzutil.exe'
+        $knownId = [TimeZoneInfo]::FindSystemTimeZoneById($tzId).Id
+        $proc = Start-Process -FilePath $tzExe -Verb RunAs -Wait -PassThru -WindowStyle Hidden -ArgumentList ('/s "' + $knownId + '"')
+        if ($proc -and $proc.ExitCode -eq 0 -and (Get-TimeZone).Id -eq $knownId) {
             "OK:时区已设置为 $tzId"
         } else {
             "WARN:时区未修改,请手动设置"
         }
     } catch {
         "WARN:时区未修改,请手动设置"
-    } finally {
-        Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
     }
 
     try {
@@ -758,6 +840,13 @@ function Get-StunPublicIP([string]$server, [int]$port, [int]$timeoutMs = 2000) {
     try {
         $txn = New-Object byte[] 12; (New-Object Random).NextBytes($txn)
         $req = [byte[]](0x00, 0x01, 0x00, 0x00) + [byte[]](0x21, 0x12, 0xA4, 0x42) + $txn
+        $route = @(Find-NetRoute -RemoteIPAddress $addr.IPAddressToString -ErrorAction Stop)
+        $source = $route | Where-Object { $_.IPAddress } | Select-Object -First 1
+        $adapter = Get-NetAdapter -InterfaceIndex $source.InterfaceIndex -ErrorAction Stop
+        if (-not $source -or $adapter.Status -ne 'Up' -or $adapter.InterfaceDescription -match 'Tailscale' -or
+            ($adapter.InterfaceDescription + ' ' + $adapter.Name) -notmatch 'TAP|TUN|WireGuard|Wintun|Mihomo|Clash|Sing-box|Meta') { return $null }
+        $udp.Client.Bind([Net.IPEndPoint]::new([Net.IPAddress]::Parse($source.IPAddress),0))
+        $udp.Client.SetSocketOption([Net.Sockets.SocketOptionLevel]::IP,[Net.Sockets.SocketOptionName]31,[Net.IPAddress]::HostToNetworkOrder([int]$source.InterfaceIndex))
         $udp.Connect($addr, $port)
         [void]$udp.Send($req, $req.Length)
         $remote = New-Object System.Net.IPEndPoint([System.Net.IPAddress]::Any, 0)
@@ -846,8 +935,8 @@ function Get-FlClashControllerOverride {
 
 function Get-FlClashConfigPath {
     foreach ($yaml in @(
-        (Join-Path $env:APPDATA 'com.follow\clash\config.yaml'),
-        (Join-Path $env:LOCALAPPDATA 'com.follow\clash\config.yaml')
+        (Join-Path $probeRoaming 'com.follow\clash\config.yaml'),
+        (Join-Path $probeLocal 'com.follow\clash\config.yaml')
     )) {
         if (Test-Path -LiteralPath $yaml) { return $yaml }
     }
@@ -880,7 +969,7 @@ function ConvertTo-LoopbackClashEndpoint([string]$addr, [string]$secret, [string
 function Test-ClashVersionEndpoint($api) {
     if (-not $api) { return $false }
     try {
-        $params = @{ Uri = ($api.base + '/version'); TimeoutSec = 2; ErrorAction = 'Stop' }
+        $params = @{ Uri = ($api.base + '/version'); TimeoutSec = 2; MaximumRedirection = 0; ErrorAction = 'Stop' }
         if ($api.headers.Count -gt 0) { $params['Headers'] = $api.headers }
         $version = Invoke-RestMethod @params
         return [bool]($version -and $version.version)
@@ -977,14 +1066,9 @@ function Get-ClashApi {
         $addr = Get-YamlScalar $yaml 'external-controller'
         if ([string]::IsNullOrWhiteSpace($addr)) { continue }
         if ($addr -match '^unix://' -or $addr -match '^/') { continue }
-        $addr = $addr -replace '^0\.0\.0\.0:', '127.0.0.1:'
-        $addr = $addr -replace '^:', '127.0.0.1:'
-        if ($addr -notmatch '^https?://') { $addr = 'http://' + $addr }
-        $base = $addr.TrimEnd('/')
         $secret = Get-YamlScalar $yaml 'secret'
-        $headers = @{}
-        if (-not [string]::IsNullOrWhiteSpace($secret)) { $headers['Authorization'] = 'Bearer ' + $secret }
-        return @{ base = $base; headers = $headers; source = $name }
+        $api = ConvertTo-LoopbackClashEndpoint $addr $secret $name
+        if ($api) { return $api }
     }
     if ($PROXY_MODE -eq 'auto') { return Get-FlClashApi }
     return $null
@@ -1013,7 +1097,7 @@ function Invoke-ClashApi([string]$Path, [int]$TimeoutSec = 8) {
     $api = Get-ClashApi
     if (-not $api) { return @{ ok = $false; reason = 'no-endpoint'; data = $null; endpoint = ''; source = '' } }
     try {
-        $params = @{ Uri = ($api.base + $Path); TimeoutSec = $TimeoutSec; ErrorAction = 'Stop' }
+        $params = @{ Uri = ($api.base + $Path); TimeoutSec = $TimeoutSec; MaximumRedirection = 0; ErrorAction = 'Stop' }
         if ($api.headers.Count -gt 0) { $params['Headers'] = $api.headers }
         $data = Invoke-RestMethod @params
         return @{ ok = $true; reason = ''; data = $data; endpoint = $api.base; source = $api.source }
@@ -1080,25 +1164,20 @@ function Get-ClashRules {
     return @{ available = $true; rules = @($probe.data.rules); reason = '' }
 }
 
-# 内核前 16 条必须包含 13 个域名 + 3 个端口;兼容 DOMAIN-SUFFIX/DomainSuffix 与 AND(...DST-PORT...) 形式
+# 内核前 16 条必须包含 13 个域名 + 3 个端口，且出站策略不能是 DIRECT/REJECT
 function Test-PinnedRules($rules) {
-    $head = @($rules | Select-Object -First 16)
-    if ($head.Count -lt 16) { return $false }
-    $domainHits = @($head | Where-Object {
-        (([string]$_.type).ToLowerInvariant() -replace '[-_]', '') -eq 'domainsuffix' -and
-        ($CLAUDE_DOMAINS -contains [string]$_.payload)
-    } | ForEach-Object { ([string]$_.payload).ToLowerInvariant() } | Sort-Object -Unique).Count
-    $portHits = @($head | ForEach-Object {
-        $type = ([string]$_.type).ToLowerInvariant() -replace '[-_]', ''
-        $payload = [string]$_.payload
-        if ($type -eq 'dstport' -and ($CLAUDE_PORTS -contains $payload)) { $payload }
-        elseif ($payload -match ('DST-PORT,(' + ($CLAUDE_PORTS -join '|') + ')(?:[,)]|$)')) {
-            foreach ($p in $CLAUDE_PORTS) {
-                if ($payload -match ('DST-PORT,' + [regex]::Escape($p) + '(?:[,)]|$)')) { $p }
-            }
-        }
-    } | Sort-Object -Unique).Count
-    return ($domainHits -eq $CLAUDE_DOMAINS.Count -and $portHits -eq $CLAUDE_PORTS.Count)
+    $required = @{}
+    foreach ($domain in $CLAUDE_DOMAINS) { $required["domainsuffix:$domain"] = $true }
+    foreach ($port in $CLAUDE_PORTS) { $required["dstport:$port"] = $true }
+    foreach ($rule in @($rules | Select-Object -First $required.Count)) {
+        $target = ([string]$rule.proxy).Trim()
+        if (-not $target -or $target -match '^(DIRECT|REJECT.*|PASS|COMPATIBLE)$' -or $target -cne $PROXY_GROUP) { return $false }
+        $type = ([string]$rule.type).ToLowerInvariant() -replace '[-_]', ''
+        $key = $type + ':' + ([string]$rule.payload).Trim()
+        if (-not $required.ContainsKey($key)) { return $false }
+        $required.Remove($key)
+    }
+    return ($required.Count -eq 0)
 }
 
 # 规则模式只写 profiles\Script.js 托管块,不再碰 Merge.yaml
@@ -1337,17 +1416,36 @@ function Test-ClashScriptManaged {
     try { return ([System.IO.File]::ReadAllText($p)) -match '// >>> claude-switcher managed rules >>>' } catch { return $false }
 }
 
+function Test-ActiveProxyGroup([string]$Name) {
+    $seen = @{}
+    for ($depth = 0; $depth -lt 12; $depth++) {
+        if (-not $Name -or $seen.ContainsKey($Name) -or $Name -match '^(DIRECT|REJECT.*|PASS|COMPATIBLE)$') { return $false }
+        $seen[$Name] = $true
+        $probe = Invoke-ClashApi ('/proxies/' + [Uri]::EscapeDataString($Name)) 3
+        if (-not $probe.ok -or -not $probe.data.type) { return $false }
+        if ($probe.data.now) { $Name = [string]$probe.data.now; continue }
+        return ([string]$probe.data.type -in @('Shadowsocks','ShadowsocksR','Vmess','Vless','Trojan','Socks5','Http','WireGuard','Hysteria','Hysteria2','Tuic','Snell','Ssh','AnyTLS'))
+    }
+    return $false
+}
+
 function Get-RulesStatus {
-    $mode = Get-ClashMode
-    if ($mode -eq 'global') { return '规则置顶=ok:全局模式(规则不适用)' }
-    if ($mode -eq 'direct') { return '规则置顶=ok:直连模式(规则不适用)' }
-    if ($mode -eq 'unknown') { return '规则置顶=warn:无法确认 Clash 模式,未检查规则' }
+    $live = Invoke-ClashApi '/configs' 3
+    if (-not $live.ok) { return '规则置顶=fail:无法读取运行中控制器的路由模式' }
+    $mode = [string]$live.data.mode
+    if ($mode -eq 'global') {
+        if (Test-ActiveProxyGroup 'GLOBAL') { return '规则置顶=ok:全局代理组已核验' }
+        return '规则置顶=fail:未能验证全局代理组的出口'
+    }
+    if ($mode -notin @('direct','rule')) { return '规则置顶=fail:未知路由模式' }
+    if ($mode -eq 'direct') { return '规则置顶=fail:直连模式(流量不走代理，请切回规则或全局模式)' }
+    if ($mode -eq 'unknown') { return '规则置顶=fail:无法确认 Clash 模式,未检查规则' }
     $rulesInfo = Get-ClashRules
     if ($rulesInfo.available) {
-        if (Test-PinnedRules $rulesInfo.rules) { return '规则置顶=ok' }
+        if ((Test-PinnedRules $rulesInfo.rules) -and (Test-ActiveProxyGroup $PROXY_GROUP)) { return '规则置顶=ok' }
         return '规则置顶=fail:内核未加载置顶规则'
     }
-    if (Test-ClashScriptManaged) { return "规则置顶=warn:规则已写入但无法验证内核加载($(Get-ClashApiHint $rulesInfo.reason))" }
+    if (Test-ClashScriptManaged) { return "规则置顶=fail:规则已写入但无法验证内核加载($(Get-ClashApiHint $rulesInfo.reason))" }
     return '规则置顶=fail:未配置'
 }
 
@@ -1355,6 +1453,7 @@ function Add-IpHistory([string]$Ip) {
     if ([string]::IsNullOrWhiteSpace($Ip) -or $Ip -notmatch '^\S+$') { return 0 }
     $history = Join-Path $BASE 'iphistory.log'
     $now = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+    if ($lockedAudit) { return @(@($Ip) + @(Get-Content -LiteralPath $history -ErrorAction SilentlyContinue | Where-Object { $_ -match '^\S+ ([0-9]+)$' -and [long]$Matches[1] -ge $now-172800 } | ForEach-Object { ($_ -split ' ')[0] }) | Select-Object -Unique).Count }
     [System.IO.File]::AppendAllText($history, "$Ip $now`n", [System.Text.Encoding]::ASCII)
     $cutoff = $now - 172800
     $recent = @()
@@ -1435,6 +1534,7 @@ function Read-IpReputationCache {
 }
 
 function Write-IpReputationCache($Cache) {
+    if ($lockedAudit) { return }
     $path = Get-IpReputationCache
     try {
         $json = $Cache | ConvertTo-Json -Depth 4 -Compress
@@ -1569,7 +1669,15 @@ function Get-IpReputation([string]$Ip, $Cfg) {
     return $record
 }
 
+function Resolve-TaskPrincipalSid([string]$Identity) {
+    try {
+        if ($Identity -match '^S-1-') { return ([Security.Principal.SecurityIdentifier]$Identity).Value }
+        return ([Security.Principal.NTAccount]$Identity).Translate([Security.Principal.SecurityIdentifier]).Value
+    } catch { return '' }
+}
+
 function Invoke-CheckDetail {
+    if ($lockedAudit -and $env:WANHE_CANCEL_UNLOCK -and [IO.File]::Exists($env:WANHE_CANCEL_UNLOCK)) { throw 'Emergency lock cancelled audit' }
     try { $script:CheckConfig = Get-CheckConfig } catch { '检查配置无效，请恢复默认设置'; return }
     $pname = Get-ProxyName
     if (Test-ProxyAlive) {
@@ -1600,34 +1708,96 @@ function Invoke-CheckDetail {
         elseif (-not $lastip) { Format-OptionalResult 'IP一致' $ipState "首次记录$historyWarn" }
         elseif ($e.ip -eq $lastip) { Format-OptionalResult 'IP一致' $ipState $historyWarn.TrimStart('；') }
         else { Format-OptionalResult 'IP一致' 'warn' "$lastip → $($e.ip)$historyWarn" }
-        if ($e.ip) { $e.ip | Out-File -Encoding ascii -NoNewline $lastipFile }
+        if ($e.ip -and -not $lockedAudit) { $e.ip | Out-File -Encoding ascii -NoNewline $lastipFile }
     }
 
     $tz = (Get-TimeZone).Id
     if ($tz -eq $TZ_TARGET) { "时区=ok" } else { "时区=fail:$tz" }
 
+    # Read caller user's HKCU locale when running elevated under alternate admin credentials
     $cult = [System.Globalization.CultureInfo]::CurrentCulture.Name
-    if ($cult -eq $LOCALE_TARGET) { "地区=ok:$cult" } else { "地区=fail:$cult(期望$LOCALE_TARGET)" }
+    $curSid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    if (-not [string]::IsNullOrWhiteSpace($env:WANHE_CALLER_SID) -and $env:WANHE_CALLER_SID -ne $curSid) {
+        try {
+            $regVal = (Get-ItemProperty -Path ("Registry::HKEY_USERS\$($env:WANHE_CALLER_SID)\Control Panel\International") -Name 'LocaleName' -ErrorAction Stop).LocaleName
+            if ($regVal) { $cult = [string]$regVal }
+        } catch { $cult = '' }
+    } else {
+        try {
+            $regVal = (Get-ItemProperty -Path 'HKCU:\Control Panel\International' -Name 'LocaleName' -ErrorAction Stop).LocaleName
+            if ($regVal) { $cult = [string]$regVal }
+        } catch {}
+    }
+    if ($cult -ieq $LOCALE_TARGET) { "地区=ok:$cult" } else { "地区=fail:$cult(期望$LOCALE_TARGET)" }
 
-    $v6off = [bool](Get-NetAdapterBinding -ComponentID ms_tcpip6 -ErrorAction SilentlyContinue | Where-Object { $_.Enabled -eq $true })
-    if (-not $v6off) { "IPv6=ok:已关闭" } else { "IPv6=fail:未关闭" }
+    try {
+        $bindings = @(Get-NetAdapterBinding -ComponentID ms_tcpip6 -ErrorAction Stop)
+        $v6on = @($bindings | Where-Object { $_.Enabled -eq $true })
+        if ($bindings.Count -eq 0) { "IPv6=fail:未读取到网卡绑定" } elseif ($v6on.Count -eq 0) { "IPv6=ok:已关闭($($bindings.Count)网卡已核验)" } else { "IPv6=fail:仍有$($v6on.Count)个网卡开启IPv6" }
+    } catch {
+        "IPv6=fail:无法读取网卡 IPv6 绑定状态($($_.Exception.Message))"
+    }
 
     if (Test-CheckDisabled 'DNS') {
         Format-OptionalResult 'DNS' 'ok'
+    } elseif (-not (Test-ProxyPathAlive)) {
+        Format-OptionalResult 'DNS' 'fail' '代理路径失效,已跳过 DNS 探测(避免真实 IP 出网)'
     } else {
-        $dns = (Resolve-DnsName claude.ai -Type A -ErrorAction SilentlyContinue | Select-Object -First 1).IPAddress
+        $dnsOptions = @{}
+        if ($env:WANHE_LOCKED_AUDIT -eq '1') { $dnsOptions.NoHostsFile = $true; $dnsOptions.DnsOnly = $true }
+        $dns = (Resolve-DnsName claude.ai -Type A @dnsOptions -ErrorAction SilentlyContinue | Select-Object -First 1).IPAddress
         if ($dns -like '198.18.*') { Format-OptionalResult 'DNS' 'ok' '走隧道' } else { Format-OptionalResult 'DNS' 'fail' "未走隧道($dns)" }
     }
 
     if (Test-CheckDisabled 'WebRTC') {
         Format-OptionalResult 'WebRTC' 'ok'
+    } elseif (-not (Test-ProxyPathAlive)) {
+        Format-OptionalResult 'WebRTC' 'fail' '代理路径失效,已跳过 STUN 探测(避免真实 IP 出网)'
     } else {
         $w = Test-WebRTC $e.ip
         Format-OptionalResult 'WebRTC' ([string]$w.code) ([string]$w.detail)
     }
 
-    $bg = Get-ScheduledTask -TaskName 'ClaudeBodyguard' -ErrorAction SilentlyContinue
-    if ($bg) { "保镖=ok" } else { "保镖=fail:未安装" }
+    $guardPath = Join-Path $BASE 'claude-bodyguard.ps1'
+    $hbPath = Join-Path $BASE 'bodyguard-heartbeat.json'
+    $bg = Get-ScheduledTask -TaskName 'ClaudeBodyguard' -TaskPath '\' -ErrorAction SilentlyContinue
+    if (-not $bg) {
+        "保镖=fail:未安装计划任务"
+    } elseif ($bg.Principal.RunLevel -ne 'Limited' -or @($bg.Actions).Count -ne 1 -or
+        $bg.Actions[0].Execute -ine (Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe') -or
+        $bg.Actions[0].Arguments -cne ('-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $guardPath + '"') -or
+        (Resolve-TaskPrincipalSid $bg.Principal.UserId) -ne $(if ($env:WANHE_CALLER_SID) {$env:WANHE_CALLER_SID} else {$curSid})) {
+        "保镖=fail:计划任务主体、权限或操作不匹配"
+    } elseif (-not ($bg.Actions | Where-Object { ([string]$_.Arguments).IndexOf($guardPath, [StringComparison]::OrdinalIgnoreCase) -ge 0 })) {
+        "保镖=fail:计划任务指向旧路径或未知脚本"
+    } elseif ($bg.State -ne 'Running') {
+        "保镖=fail:计划任务当前状态为 $($bg.State)（未运行）"
+    } else {
+        $hbOk = $false
+        $hbDetail = '心跳缺失，请点击一键修复重启新版保镖'
+        if (Test-Path -LiteralPath $hbPath -PathType Leaf) {
+            try {
+                $hb = [IO.File]::ReadAllText($hbPath, [Text.Encoding]::UTF8) | ConvertFrom-Json -ErrorAction Stop
+                $ageSec = ([DateTime]::UtcNow - [DateTime]::Parse([string]$hb.ts, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind)).TotalSeconds
+                $diskSha = ''
+                if (Test-Path -LiteralPath $guardPath) {
+                    $shaObj = [System.Security.Cryptography.SHA256]::Create()
+                    try { $diskSha = [BitConverter]::ToString($shaObj.ComputeHash([IO.File]::ReadAllBytes($guardPath))).Replace('-', '') } finally { $shaObj.Dispose() }
+                }
+                if ($hb.version -ceq '2.0.0' -and $ageSec -ge -5 -and $ageSec -le 25 -and ($diskSha -and [string]$hb.scriptSha -ieq $diskSha)) {
+                    $hbOk = $true
+                    $hbDetail = "v$($hb.version) 运行中 · 心跳 $([Math]::Max(0,[int][Math]::Round($ageSec)))s 前"
+                } elseif ($diskSha -and [string]$hb.scriptSha -ine $diskSha) {
+                    $hbDetail = '正在运行旧版保镖脚本，请点击一键修复重启'
+                } else {
+                    $hbDetail = "心跳超时($([int][Math]::Round($ageSec))s)，保镖可能已停滞"
+                }
+            } catch {
+                $hbDetail = '心跳文件读取失败'
+            }
+        }
+        if ($hbOk) { "保镖=ok:$hbDetail" } else { "保镖=fail:$hbDetail" }
+    }
 
     Get-RulesStatus
 
@@ -1693,7 +1863,7 @@ function Invoke-CheckDetail {
     } else {
         $r1 = Invoke-ProbeCode -Url 'https://claude.ai/'
         $r2 = Invoke-ProbeCode -Url 'https://api.anthropic.com/v1/models'
-        if ($r1 -ne '000' -and $r2 -ne '000') { Format-OptionalResult '生态可达性' 'ok' "claude.ai:$r1 api:$r2" } else { Format-OptionalResult '生态可达性' 'fail' "claude.ai:$r1 api:$r2" }
+        if ($r1 -match '^[1-5][0-9]{2}$' -and $r2 -match '^[1-5][0-9]{2}$') { Format-OptionalResult '生态可达性' 'ok' "claude.ai:$r1 api:$r2" } else { Format-OptionalResult '生态可达性' 'fail' "claude.ai:$r1 api:$r2" }
     }
     # IP 信誉四联检:出口 IP 的公开信誉情报,按公开信誉页面的常用维度拆开显示 ——
     # 风险分 / 代理标记 / 机房属性 / 黑名单。各家维度口径不同,这里按语义归一。
@@ -1779,23 +1949,54 @@ function Invoke-CheckDetail {
     }
 }
 
-function Invoke-Check {
-    $results = @(Invoke-CheckDetail)
+function Write-LastCheckAtomic([string[]]$Lines) {
+    if ($lockedAudit) { return }
+    $target = Join-Path $BASE 'last-check.txt'
+    $tmp = Join-Path $BASE ('.last-check-' + [Guid]::NewGuid().ToString('N') + '.tmp')
+    try {
+        [IO.File]::WriteAllText($tmp, ($Lines -join "`r`n") + "`r`n", (New-Object Text.UTF8Encoding($false)))
+        if (Test-Path -LiteralPath $target -PathType Leaf) {
+            [IO.File]::Replace($tmp, $target, [NullString]::Value, $true)
+        } else {
+            Move-Item -LiteralPath $tmp -Destination $target -Force -ErrorAction Stop
+        }
+    } finally {
+        if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
+    }
+}
+
+function Evaluate-CheckResults([string[]]$Results) {
     $states = @{}
+    $checks = @()
+    $expectedNames = @(Get-CheckItemNames)
+    $hard = @('代理内核','TUN网卡','出口IP','时区','地区','IPv6','保镖','规则置顶')
     $invalid = $false
-    foreach ($line in $results) {
-        if ($line -notmatch '^([^=]+)=(ok|warn|fail|skip)(?::.*)?$') { continue }
-        $name = $Matches[1]; $state = $Matches[2]
-        if ($states.ContainsKey($name)) { $invalid = $true; continue }
-        $states[$name] = $state
+    foreach ($line in $Results) {
+        if ($line -notmatch '^([^=]+)=(ok|warn|fail|skip)(?::(.*))?$') { $invalid = $true; continue }
+        $name = $Matches[1]; $st = $Matches[2]; $dt = if ($Matches[3]) { $Matches[3] } else { '' }
+        if ($expectedNames -cnotcontains $name -or $states.ContainsKey($name)) { $invalid = $true; continue }
+        if ($hard -contains $name -and $st -ne 'ok') { $st = 'fail' }
+        $states[$name] = $st
+        $checks += [pscustomobject]@{ name = $name; state = $st; detail = $dt }
     }
     $failed = @($states.Keys | Where-Object { $states[$_] -eq 'fail' })
-    # 期望的检查项数量。项数变了这里必须跟着改 —— 少一项说明检查没跑完,
-    # 多一项说明有重复输出,两种都不该判通过。界面上的项数文案要同步。
-    $expected = (Get-CheckItemNames).Count
-    if ($invalid -or $states.Count -ne $expected -or $failed.Count -gt 0) {
+    $expected = $expectedNames.Count
+    $ok = (-not $invalid) -and ($states.Count -eq $expected) -and ($failed.Count -eq 0)
+    return [pscustomobject]@{
+        auditId = [Guid]::NewGuid().ToString('N').Substring(0, 12)
+        ok      = $ok
+        invalid = $invalid
+        failed  = $failed
+        checks  = $checks
+    }
+}
+
+function Invoke-Check {
+    $results = @(Invoke-CheckDetail)
+    $ev = Evaluate-CheckResults $results
+    if (-not $ev.ok) {
         $script:exitCode = 1
-        $detail = if ($failed.Count) { $failed -join '、' } else { '检查输出不完整或重复' }
+        $detail = if ($ev.failed.Count) { $ev.failed -join '、' } else { '检查输出不完整或重复' }
         "FAIL:$detail"
         return
     }
@@ -1826,7 +2027,7 @@ function Invoke-Fix {
     $powershell = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe'
     try {
         $tzId = [TimeZoneInfo]::FindSystemTimeZoneById($TZ_TARGET).Id
-        $adminScript = @('$ErrorActionPreference = "Stop"')
+        $adminScript = @('$ErrorActionPreference = "Stop"', '$env:PSModulePath = [IO.Path]::Combine($PSHOME,"Modules")', '[Environment]::CurrentDirectory = [Environment]::SystemDirectory', 'Set-Location -LiteralPath ([Environment]::SystemDirectory)')
         if ((Get-TimeZone).Id -ne $tzId) {
             $adminScript += ('Set-TimeZone -Id ''{0}''' -f $tzId.Replace("'", "''"))
         }
@@ -1837,22 +2038,23 @@ function Invoke-Fix {
 
         $guardPath = Join-Path $BASE 'claude-bodyguard.ps1'
         $task = Get-ScheduledTask -TaskName 'ClaudeBodyguard' -TaskPath '\' -ErrorAction SilentlyContinue
-        if (-not $task) {
-            $taskUser = [Security.Principal.WindowsIdentity]::GetCurrent().Name
-            if (-not (Test-Path -LiteralPath $guardPath -PathType Leaf)) { throw '缺少后台守护脚本。' }
-            $guardArgs = '-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $guardPath + '"'
-            $adminScript += ('$action = New-ScheduledTaskAction -Execute ''{0}'' -Argument ''{1}''' -f
-                $powershell.Replace("'", "''"), $guardArgs.Replace("'", "''"))
-            $adminScript += ('$trigger = New-ScheduledTaskTrigger -AtLogOn -User ''{0}''' -f $taskUser.Replace("'", "''"))
-            $adminScript += ('$principal = New-ScheduledTaskPrincipal -UserId ''{0}'' -LogonType Interactive -RunLevel Limited' -f
-                $taskUser.Replace("'", "''"))
-            $adminScript += 'Register-ScheduledTask -TaskName ''ClaudeBodyguard'' -Action $action -Trigger $trigger -Principal $principal | Out-Null'
-        } elseif (-not ($task.Actions | Where-Object { ([string]$_.Arguments).IndexOf($guardPath, [StringComparison]::OrdinalIgnoreCase) -ge 0 })) {
-            throw '已有同名后台任务，请在任务计划程序中检查 ClaudeBodyguard。'
+        $taskUser = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+        if ($taskUser -cnotmatch '\AS-1-[0-9-]+\z') { throw 'Invalid task principal' }
+        if (-not (Test-Path -LiteralPath $guardPath -PathType Leaf)) { throw '缺少后台守护脚本。' }
+        if ($task -and -not ($task.Actions | Where-Object { ([string]$_.Arguments).IndexOf($guardPath, [StringComparison]::OrdinalIgnoreCase) -ge 0 })) {
+            throw '已有同名后台任务指向未知路径，请在任务计划程序中检查 ClaudeBodyguard。'
         }
-        if (-not $task -or $task.State -ne 'Running') {
-            $adminScript += 'Start-ScheduledTask -TaskPath ''\'' -TaskName ''ClaudeBodyguard'''
-        }
+        $guardArgs = '-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "' + $guardPath + '"'
+        $adminScript += ('$action = New-ScheduledTaskAction -Execute ''{0}'' -Argument ''{1}''' -f
+            $powershell.Replace("'", "''"), $guardArgs.Replace("'", "''"))
+        $adminScript += ('$trigger = New-ScheduledTaskTrigger -AtLogOn -User ''{0}''' -f $taskUser.Replace("'", "''"))
+        $adminScript += ('$principal = New-ScheduledTaskPrincipal -UserId ''{0}'' -LogonType Interactive -RunLevel Limited' -f
+            $taskUser.Replace("'", "''"))
+        # Unlimited execution time + auto-restart policy (prevents Windows default 72-hour task termination!)
+        $adminScript += '$settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew'
+        $adminScript += 'try { Stop-ScheduledTask -TaskPath ''\'' -TaskName ''ClaudeBodyguard'' -ErrorAction SilentlyContinue } catch {}'
+        $adminScript += 'Register-ScheduledTask -TaskName ''ClaudeBodyguard'' -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null'
+        $adminScript += 'Start-ScheduledTask -TaskPath ''\'' -TaskName ''ClaudeBodyguard'''
 
         'FIX:正在配置时区、IPv6、DNS 和后台守护（需要管理员授权）'
         $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes(($adminScript -join [Environment]::NewLine)))
@@ -1861,6 +2063,14 @@ function Invoke-Fix {
         ) -ErrorAction Stop
         if (-not $process -or $process.ExitCode -ne 0) {
             throw 'Windows 系统配置未完成，请检查管理员权限和系统策略后重试。'
+        }
+        # Also align current user's HKCU region culture during ordinary Fix (allows full recovery after Restore!)
+        $curCulture = (Get-ItemProperty -Path 'HKCU:\Control Panel\International' -Name 'LocaleName' -ErrorAction SilentlyContinue).LocaleName
+        if (-not $curCulture) { $curCulture = [System.Globalization.CultureInfo]::CurrentCulture.Name }
+        if ($curCulture -ine $LOCALE_TARGET) {
+            Set-Culture -CultureInfo $LOCALE_TARGET -ErrorAction Stop
+            if ((Get-ItemProperty 'HKCU:\Control Panel\International' -ErrorAction Stop).LocaleName -ine $LOCALE_TARGET) { throw 'Caller culture readback failed' }
+            "FIX:地区格式已恢复为 $LOCALE_TARGET ✓"
         }
         'FIX:时区、IPv6、DNS 和后台守护配置成功'
     } catch {
@@ -1910,6 +2120,7 @@ function Invoke-Fix {
 
             $write = Write-ClashScriptRules
             if (-not $write.ok) {
+                $script:exitCode = 1
                 "FIX:置顶规则 FAIL: $($write.message)"
                 if ($legacy.changed) {
                     if (Restart-ClashVerge) {
@@ -1940,6 +2151,7 @@ function Invoke-Fix {
                             Restore-ClashScriptChange $write
                             Restart-ClashVerge | Out-Null
                             Wait-Tun 20 | Out-Null
+                            $script:exitCode = 1
                             "FIX:置顶规则 FAIL: 验证失败,已回滚 Script.js,请确认 Clash Verge 已启用全局扩展脚本"
                         }
                     } else {
@@ -1950,22 +2162,31 @@ function Invoke-Fix {
         }
     }
 
-    # C. 出口IP最终验证
+    # C. 出口IP最终验证（代理路径/规则/出口任一未达标时显式返回非零退出码）
     Start-Sleep 2
     $e = Get-Egress
-    if ($e.skipped) { "FIX:出口IP ✗ 代理路径失效,已跳过探测 — 请先恢复代理/TUN 再复验" }
-    elseif ($e.loc -eq $COUNTRY_TARGET) { "FIX:出口IP ✓ ($($e.ip))" }
-    else { "FIX:出口IP ✗ ($($e.ip)/$($e.loc),期望$COUNTRY_TARGET) — 请换节点/线路" }
-    "FIX:修复流程结束"
+    if ($e.skipped) {
+        $script:exitCode = 1
+        "FIX:FAIL:出口IP ✗ 代理路径失效,已跳过探测 — 请先恢复代理/TUN 再复验"
+    } elseif ($e.loc -eq $COUNTRY_TARGET) {
+        "FIX:出口IP ✓ ($($e.ip))"
+    } else {
+        $script:exitCode = 1
+        "FIX:FAIL:出口IP ✗ ($($e.ip)/$($e.loc),期望$COUNTRY_TARGET) — 请换节点/线路"
+    }
+    if ($script:exitCode -eq 0) { "FIX:修复流程完成 ✓" } else { "FIX:修复流程存在未达标项，请查看上述提示" }
 }
 
 function Invoke-FirstLaunchSetup {
     $hasDesktop = (Test-Path -LiteralPath $DATA) -or (Find-ClaudeMsixDataPath) -or
-        (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'AnthropicClaude\Claude.exe')) -or
-        (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'Programs\Claude\Claude.exe'))
-    if (-not $hasDesktop) {
+        (Test-Path -LiteralPath (Join-Path $PROFILE_HOME 'AppData\Local\AnthropicClaude\Claude.exe')) -or
+        (Test-Path -LiteralPath (Join-Path $PROFILE_HOME 'AppData\Local\Programs\Claude\Claude.exe'))
+    $hasCli = [bool](Get-Command claude.exe -ErrorAction SilentlyContinue) -or
+        (Test-Path -LiteralPath (Join-Path $PROFILE_HOME '.local\bin\claude.exe')) -or
+        (Test-Path -LiteralPath (Join-Path $PROFILE_HOME 'AppData\Roaming\npm\node_modules\@anthropic-ai\claude-code'))
+    if (-not $hasDesktop -and -not $hasCli) {
         $script:exitCode = 1
-        'FAIL:请先安装 Claude 桌面版，再回来完成配置。'
+        'FAIL:未检测到 Claude 桌面版或 Claude Code CLI，请先安装其中任意一个后再完成配置。'
         return
     }
     if (-not (Test-ProxyPathAlive)) {
@@ -1986,6 +2207,8 @@ function Invoke-FirstLaunchSetup {
 
     try {
         Set-Culture -CultureInfo $LOCALE_TARGET -ErrorAction Stop
+        $setupVerdict = Evaluate-CheckResults @(Invoke-CheckDetail)
+        if (-not $setupVerdict.ok) { throw ('Post-repair checks failed: ' + ($setupVerdict.failed -join ', ')) }
         $pending = Join-Path $BASE 'launcher-setup.pending'
         if (Test-Path -LiteralPath $pending) { Remove-Item -LiteralPath $pending -ErrorAction Stop }
     } catch {
@@ -2045,20 +2268,32 @@ function Invoke-Robocopy([string]$Source, [string]$Dest, [string]$Mode, [switch]
     return [pscustomobject]@{ ok = ($LASTEXITCODE -lt 8); code = $LASTEXITCODE }
 }
 
-# 正常关闭优先:先请求主窗口关闭让 Electron 落盘,10 秒不退再强制结束;强杀期间立刻拷贝数据目录会产生半写文件
+# 正常关闭优先:仅关闭 Claude 桌面版进程(跳过本地 CLI claude.exe),先请求主窗口关闭让 Electron 落盘,10 秒不退再强制结束
+function Get-ClaudeDesktopProcesses {
+    $list = @()
+    foreach ($proc in @(Get-Process -Name 'Claude' -ErrorAction SilentlyContinue)) {
+        $p = ''
+        try { $p = [string]$proc.Path } catch {}
+        if ($proc.SessionId -ne (Get-Process -Id $PID).SessionId -or -not $p -or $p -notmatch '(?i)\\(?:AnthropicClaude|Programs\\Claude|WindowsApps\\[^\\]*Claude[^\\]*)\\') { continue }
+        if ($p -and $p -match '(?i)\\\.local\\bin\\claude\.exe|\\\.claude\\|claude-code|npm|volta|fnm|scoop|winget') { continue }
+        $list += $proc
+    }
+    return $list
+}
+
 function Stop-ClaudeApp {
-    $p = Get-Process -Name 'Claude' -ErrorAction SilentlyContinue
-    if (-not $p) { return $true }
+    $p = @(Get-ClaudeDesktopProcesses)
+    if ($p.Count -eq 0) { return $true }
     foreach ($proc in $p) {
         try { $null = $proc.CloseMainWindow() } catch {}
     }
     for ($i = 0; $i -lt 10; $i++) {
-        if (-not (Get-Process -Name 'Claude' -ErrorAction SilentlyContinue)) { return $true }
+        if ((@(Get-ClaudeDesktopProcesses)).Count -eq 0) { return $true }
         Start-Sleep 1
     }
-    Get-Process -Name 'Claude' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+    Get-ClaudeDesktopProcesses | Stop-Process -Force -ErrorAction SilentlyContinue
     for ($i = 0; $i -lt 15; $i++) {
-        if (-not (Get-Process -Name 'Claude' -ErrorAction SilentlyContinue)) { return $true }
+        if ((@(Get-ClaudeDesktopProcesses)).Count -eq 0) { return $true }
         Start-Sleep 1
     }
     return $false
@@ -2182,7 +2417,7 @@ function Save-Account([string]$name) {
             return (Set-SwitchError "账号$name 存在待恢复快照，拒绝覆盖:$p(确认无价值后手动删除再试)")
         }
     }
-    $rc = Invoke-Robocopy $DATA $stage '/MIR'
+    $rc = Invoke-Robocopy $DATA $stage '/MIR' -ExcludeJunctions
     if (-not $rc.ok) {
         Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
         Log "FAIL:账号$name 归档复制失败(robocopy $($rc.code))，当前数据未改动"
@@ -2216,7 +2451,7 @@ function Load-Account([string]$name) {
     if (Test-Path -LiteralPath $stage) {
         return (Set-SwitchError "存在待恢复数据，拒绝覆盖:$stage(确认数据归属后手动恢复或清理)")
     }
-    $rc = Invoke-Robocopy $source $stage '/E'
+    $rc = Invoke-Robocopy $source $stage '/E' -ExcludeJunctions
     if (-not $rc.ok) {
         Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
         Log "FAIL:账号$name 存档载入失败(robocopy $($rc.code))"
@@ -2261,6 +2496,8 @@ function Find-ClaudeAumid {
 }
 
 function Start-ClaudeApp {
+    if (Test-MachineOrUserLocked) { throw 'Machine locked during account switch' }
+    if ((Test-MachineOrUserLocked) -or -not (Test-ProxyPathAlive)) { throw '锁死或通道状态在切换期间发生变化，已拒绝启动' }
     $exe = @("$env:LOCALAPPDATA\AnthropicClaude\Claude.exe", "$env:LOCALAPPDATA\Programs\Claude\Claude.exe") |
         Where-Object { Test-Path $_ } | Select-Object -First 1
     if ($exe) {
@@ -2361,11 +2598,47 @@ function Write-SwitchFailure([string]$Message) {
     "FAIL:$Message"
 }
 
+function Test-MachineOrUserLocked {
+    $mFile = Join-Path $env:ProgramData 'WANHE-ClaudeGuard\lockdown.json'
+    if (Test-Path -LiteralPath $mFile -PathType Leaf) {
+        try {
+            $obj = [IO.File]::ReadAllText($mFile, [Text.Encoding]::UTF8) | ConvertFrom-Json -ErrorAction Stop
+            if ($obj.state -ne 'UNLOCKED') { return $true }
+        } catch { return $true }
+    }
+    $uFile = Join-Path $BASE 'lockdown.state'
+    if (-not (Test-Path -LiteralPath $mFile) -and (Test-Path -LiteralPath $uFile -PathType Leaf)) {
+        try {
+            $st = ([IO.File]::ReadAllText($uFile, [Text.Encoding]::UTF8)).Trim()
+            if ($st -ine 'UNLOCKED') { return $true }
+        } catch { return $true }
+    }
+    try {
+        $fw = @(Get-NetFirewallRule -PolicyStore ActiveStore -ErrorAction Stop | Where-Object Group -eq 'WANHE-ClaudeGuard-Lockdown')
+        if ($fw.Count -gt 0) { return $true }
+    } catch { return $true }
+    return $false
+}
+
 function Invoke-Switch($target) {
     $script:SwitchError = ''
     $script:exitCode = 0
     if (-not (Test-AccountSlot $target)) { $script:exitCode = 1; "FAIL:账号必须是 A、B、C 或 D"; return }
+    # Strict core-enforced preflight: never touch account data or launch Claude while locked or failing audit!
+    if (Test-MachineOrUserLocked) {
+        Write-SwitchFailure '当前处于防火墙锁死状态，禁止切换或启动 Claude（请先复检通过并解除锁死）'
+        return
+    }
+    $preflightLines = @(Invoke-CheckDetail)
+    Write-LastCheckAtomic $preflightLines
+    $preflightEval = Evaluate-CheckResults $preflightLines
+    if (-not $preflightEval.ok) {
+        $failList = if ($preflightEval.failed.Count -gt 0) { $preflightEval.failed -join '、' } else { '环境安检输出不完整' }
+        Write-SwitchFailure "切换前实时安检未通过（$failList），已中止切换并禁止启动 Claude"
+        return
+    }
     $cur = if (Test-Path "$BASE\current.txt") { (Get-Content "$BASE\current.txt" -Raw).Trim() } else { 'none' }
+    if ($cur -ne 'none' -and -not (Test-AccountSlot $cur)) { Write-SwitchFailure '当前账号指针无效'; return }
     $justArchived = $false
 
     # 首次运行:收编当前登录为账号A
@@ -2538,9 +2811,11 @@ function Open-SafeUrl([string]$Url) {
         'FAIL:只允许有效的 http/https 链接'
         return
     }
-    if ($env:CLAUDE_SWITCHER_SKIP_NET_CHECK -ne '1' -and -not (Test-TunUp) -and -not (Test-ProxyAlive)) {
+    if (Test-MachineOrUserLocked) { $script:exitCode = 1; 'FAIL:当前已锁死'; return }
+    $audit = Evaluate-CheckResults @(Invoke-CheckDetail)
+    if (-not $audit.ok -or -not (Test-ProxyPathAlive) -or (Test-MachineOrUserLocked)) {
         $script:exitCode = 1
-        'FAIL:代理未就绪(TUN 未接管且客户端未运行),拒绝打开以免直连'
+        'FAIL:浏览器启动前实时安检未通过'
         return
     }
     $browser = [string]$env:CLAUDE_SWITCHER_CHROME
@@ -2815,7 +3090,16 @@ function Unprotect-SnapshotFile([string]$Path, [string]$PlainPath, [string]$Pass
     }
 }
 
-function Test-SnapshotArchive([string]$ZipPath, [string]$Target) {
+function Remove-StaleSnapshotTemps {
+    $cutoff = (Get-Date).AddHours(-1)
+    foreach ($pat in @('claude-snapshot-*', 'claude-import-*')) {
+        Get-ChildItem -LiteralPath $env:TEMP -Filter $pat -ErrorAction SilentlyContinue |
+            Where-Object { $_.LastWriteTime -lt $cutoff -and $_.Name -cmatch '^claude-(?:snapshot|import)-[0-9a-f]{32}(?:\.zip)?$' -and -not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) } |
+            ForEach-Object { Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+}
+
+function Test-SnapshotArchive([string]$ZipPath, [string]$Target, [string]$DestDir = '') {
     Add-Type -AssemblyName System.IO.Compression
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $stream = [System.IO.File]::OpenRead($ZipPath)
@@ -2823,7 +3107,16 @@ function Test-SnapshotArchive([string]$ZipPath, [string]$Target) {
     try {
         $seen = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
         $marker = $null
+        $maxEntries = 20000
+        $maxTotalBytes = [int64]2147483648 # 2 GB cap against zip bombs
+        $entryCount = 0
+        $totalBytes = [int64]0
         foreach ($entry in $zip.Entries) {
+            $entryCount++
+            if ($entryCount -gt $maxEntries) { throw "快照文件数量超出安全上限($maxEntries)" }
+            if ($entry.Length -lt 0) { throw '快照包含无效条目大小' }
+            $totalBytes += [int64]$entry.Length
+            if ($totalBytes -gt $maxTotalBytes) { throw '快照解压总大小超出安全上限(2GB)' }
             $name = [string]$entry.FullName
             if (-not $name -or $name.Contains('\') -or $name.Contains(':') -or [System.IO.Path]::IsPathRooted($name) -or $name.StartsWith('/') -or $name -match '^[A-Za-z]:') { throw '快照包含非法路径' }
             $parts = $name.Split('/')
@@ -2834,6 +3127,16 @@ function Test-SnapshotArchive([string]$ZipPath, [string]$Target) {
             if ($name -eq '.claude-switcher-snapshot.json') { $marker = $entry }
         }
         if (-not $marker -or $marker.Length -gt 16384) { throw '缺少快照元数据' }
+        # Check free space on destination volume before extracting
+        $checkRoot = if ($DestDir) { [IO.Path]::GetPathRoot([IO.Path]::GetFullPath($DestDir)) } else { [IO.Path]::GetPathRoot($env:TEMP) }
+        if ($checkRoot) {
+            try {
+                $di = New-Object System.IO.DriveInfo($checkRoot)
+                if ($di.AvailableFreeSpace -lt ($totalBytes + 52428800)) { throw '目标磁盘可用空间不足以安全解压此快照' }
+            } catch {
+                throw
+            }
+        }
         $reader = New-Object System.IO.StreamReader($marker.Open(), [System.Text.Encoding]::UTF8)
         try { $meta = ($reader.ReadToEnd() | ConvertFrom-Json -ErrorAction Stop) } finally { $reader.Dispose() }
         if ($meta.format -ne 'claude-switcher-snapshot' -or [int]$meta.version -ne 1) { throw '快照格式不支持' }
@@ -2888,6 +3191,7 @@ function Export-EncryptedSnapshot([string]$Target, [string]$Out, [string]$Mode) 
         if ($password -cne $confirm) { $script:exitCode = 1; 'FAIL:两次密码不一致'; return }
     }
     if ([string]::IsNullOrEmpty($password) -or $password.Length -lt 8) { $script:exitCode = 1; 'FAIL:密码至少 8 位'; return }
+    Remove-StaleSnapshotTemps
     $stage = Join-Path $env:TEMP ('claude-snapshot-' + [guid]::NewGuid().ToString('N'))
     $plain = Join-Path $env:TEMP ('claude-snapshot-' + [guid]::NewGuid().ToString('N') + '.zip')
     try {
@@ -2921,12 +3225,13 @@ function Import-EncryptedSnapshot([string]$File, [string]$Target, [string]$Mode)
     }
     $password = Read-SnapshotPassword $Mode '输入快照密码'
     if ([string]::IsNullOrEmpty($password)) { $script:exitCode = 1; 'FAIL:密码为空'; return }
+    Remove-StaleSnapshotTemps
     $plain = Join-Path $env:TEMP ('claude-import-' + [guid]::NewGuid().ToString('N') + '.zip')
     $extract = Join-Path $env:TEMP ('claude-import-' + [guid]::NewGuid().ToString('N'))
     $ownsStage = $false
     try {
         if (-not (Unprotect-SnapshotFile $File $plain $password)) { throw '密码错误或快照损坏' }
-        if (-not (Test-SnapshotArchive $plain $Target)) { throw '快照元数据校验失败' }
+        if (-not (Test-SnapshotArchive $plain $Target $destination)) { throw '快照元数据校验失败' }
         Expand-SnapshotArchive $plain $extract
         Remove-Item -LiteralPath (Join-Path $extract '.claude-switcher-snapshot.json') -Force -ErrorAction Stop
         $ownsStage = $true
@@ -2951,12 +3256,12 @@ function Get-ReleaseInfo {
     try {
         [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
         # GitHub 要求 User-Agent;PowerShell 5.1 的 -Headers 不允许改它,-UserAgent 等价写入请求头
-        $rel = Invoke-RestMethod -Uri 'https://api.github.com/repos/YOURSJEYO/claude-switcher/releases/latest' -UserAgent 'ClaudeSwitcher' -TimeoutSec 8
+        $rel = Invoke-RestMethod -Uri 'https://api.github.com/repos/wanhelove-max/wanhe-claude-guard/releases/latest' -UserAgent 'WANHE-ClaudeGuard' -TimeoutSec 8
         $latest = ([string]$rel.tag_name).Trim() -replace '^[vV]', ''
         if (-not $latest) { throw '无法解析最新版本号' }
 
-        $zip = @($rel.assets) | Where-Object { $_ -and $_.name -like '*-windows.zip' } | Select-Object -First 1
-        $sums = @($rel.assets) | Where-Object { $_ -and $_.name -eq 'SHA256SUMS-release.txt' } | Select-Object -First 1
+        $zip = @($rel.assets) | Where-Object { $_ -and $_.name -like '*-Windows.zip' } | Select-Object -First 1
+        $sums = @($rel.assets) | Where-Object { $_ -and $_.name -eq 'SHA256SUMS.txt' } | Select-Object -First 1
         $zipUrl = if ($zip) { [string]$zip.browser_download_url } else { '' }
         $sumsUrl = if ($sums) { [string]$sums.browser_download_url } else { '' }
         $pageUrl = [string]$rel.html_url
@@ -2974,6 +3279,7 @@ function Get-ReleaseInfo {
 }
 
 function Write-ReleaseInfo($info) {
+    "CHANNEL=wanhelove-max/wanhe-claude-guard"
     switch ($info.status) {
         'update_available' {
             "STATUS=update_available"
@@ -3039,7 +3345,9 @@ function Invoke-UpdateNow {
             }
         }
         if (-not $expected) { throw 'SHA256SUMS 中未找到更新包哈希' }
-        $actual = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256 -ErrorAction Stop).Hash.ToUpperInvariant()
+        $hash = [Security.Cryptography.SHA256]::Create()
+        $stream = [IO.File]::OpenRead($zipPath)
+        try { $actual = [BitConverter]::ToString($hash.ComputeHash($stream)).Replace('-', '') } finally { $stream.Dispose(); $hash.Dispose() }
         if ($actual -ne $expected) { throw '校验失败' }
 
         $extract = Join-Path $tmp 'extract'
@@ -3162,17 +3470,26 @@ $exitCode = 0
 $summary = ''
 try {
     switch ($command) {
+        'guard-policy' { Get-RulesStatus }
         'checkdetail' {
-            # 先清空:检查过程异常中断时,不能把上一次的结果留在文件里。
-            # UI 用 last-check.txt 渲染逐项颜色、用退出码决定整体结论,
-            # 两者一旦来自不同轮次,就会出现「逐项全绿、整体红」的误导画面。
-            '' | Out-File -Encoding utf8 "$BASE\last-check.txt"
             $r = @(Invoke-CheckDetail)
-            $r | Out-File -Encoding utf8 "$BASE\last-check.txt"
+            Write-LastCheckAtomic $r
+            $ev = Evaluate-CheckResults $r
+            if (-not $ev.ok) { $exitCode = 1 }
             $summary = (($r | ForEach-Object {
                 if ($_ -match '^([^=]+)=(ok|warn|fail|skip)(?::.*)?$') { "$($Matches[1])=$($Matches[2])" }
             }) -join ' ')
             $r
+        }
+        'check-json' {
+            $r = @(Invoke-CheckDetail)
+            Write-LastCheckAtomic $r
+            $ev = Evaluate-CheckResults $r
+            if (-not $ev.ok) { $exitCode = 1 }
+            $summary = (($r | ForEach-Object {
+                if ($_ -match '^([^=]+)=(ok|warn|fail|skip)(?::.*)?$') { "$($Matches[1])=$($Matches[2])" }
+            }) -join ' ')
+            $ev | ConvertTo-Json -Depth 5 -Compress
         }
         'check'        { Invoke-Check }
         'status'       { Invoke-Status }
@@ -3218,6 +3535,10 @@ try {
         'set-check-config' {
             Set-CheckConfigFromJson $args[1]
             'OK:检查设置已保存'
+        }
+        'patch-disabled-checks' {
+            Set-DisabledChecksFromJson $args[1]
+            'OK:非关键检查开关已更新（保留信誉源与日志设置）'
         }
         'export-diagnostics' { Export-Diagnostics $args[1] }
         default        {

@@ -945,10 +945,10 @@
           <div class="card">
             <div class="card-head">
               <div>
-                <div class="card-title">多账号物理快照隔离</div>
-                <div class="card-sub">切换前强制复检并原子交换独立数据卷，防止多号串号</div>
+                <div class="card-title">多账号物理快照隔离（桌面版）</div>
+                <div class="card-sub">切换前由核心强制实时复检并原子交换桌面版数据卷（CLI 使用独立 ~/.claude）</div>
               </div>
-              <span id="currentSlotBadge" class="pill pill-muted">当前：账号 A</span>
+              <span id="currentSlotBadge" class="pill pill-muted">当前：检测中</span>
             </div>
             <div class="vault-grid" id="vaultGrid"></div>
           </div>
@@ -985,24 +985,24 @@
           <div class="card">
             <div class="card-head" style="margin-bottom: 10px;">
               <div>
-                <div class="card-title">18 项启动前硬性防封自检</div>
-                <div class="card-sub">任一硬性项未通过时，防火墙将持续锁死 Claude 桌面版与 CLI</div>
+                <div class="card-title">18 项启动前防封自检（8 必过 + 10 可配）</div>
+                <div class="card-sub">核心实时拦截：任一已启用必过项未通过时，将拒绝解锁及切换账号</div>
               </div>
               <div class="audit-score-wrap">
-                <div id="auditPct" class="audit-pct">94%</div>
-                <div id="auditFrac" class="audit-frac">17 / 18 已就绪</div>
+                <div id="auditPct" class="audit-pct">--%</div>
+                <div id="auditFrac" class="audit-frac">检测中…</div>
               </div>
             </div>
 
             <div class="progress-track">
-              <div id="auditBar" class="progress-fill" style="width: 94%;"></div>
+              <div id="auditBar" class="progress-fill" style="width: 0%;"></div>
             </div>
 
             <div class="filter-bar">
               <div class="filter-pills">
                 <button class="fpill active" data-filter="all">全部 18</button>
-                <button class="fpill" data-filter="core">硬性防泄漏 14</button>
-                <button class="fpill" data-filter="rep">IP 信誉 4</button>
+                <button class="fpill" data-filter="core">硬性必过 8</button>
+                <button class="fpill" data-filter="opt">可配置项 10</button>
                 <button class="fpill" data-filter="issue">仅看异常</button>
               </div>
               <button id="btnDiag" class="btn" style="padding: 4px 11px; font-size: 11.5px;">导出脱敏诊断</button>
@@ -1014,12 +1014,11 @@
           <!-- Realtime Trace Log -->
           <div class="card" style="padding: 14px 16px;">
             <div class="card-head" style="margin-bottom: 8px;">
-              <div class="card-title" style="font-size: 13.5px;">实时执行回执（100% 本机离线运行）</div>
+              <div class="card-title" style="font-size: 13.5px;">实时执行回执（控制与锁死均在本机执行）</div>
               <button id="btnCheckUpdate" class="btn" style="padding: 3px 10px; font-size: 11px;">检查更新</button>
             </div>
             <div id="logBox" class="log-box">
-              <div class="log-line-ok">[21:58:12] 18 项环境安全自检通过（17 通过 / 1 跳过），硬件级防泄漏就绪。</div>
-              <div>[21:58:12] 防火墙规则 WANHE-ClaudeGuard-Lockdown：已放行；2 秒进程守卫（Desktop + CLI）在线。</div>
+              <div>[系统] 正在连接本机安检引擎并读取防火墙真实状态…</div>
             </div>
           </div>
 
@@ -1104,16 +1103,23 @@
   <div class="modal">
     <div style="display:flex; align-items:center; justify-content:space-between;">
       <h2 style="font-size:17px; font-weight:700;">安全断连并一键还原日常系统</h2>
-      <span class="pill pill-warn">原子顺序执行</span>
+      <span class="pill pill-warn">原子顺序 + 回读校验</span>
     </div>
     <p style="font-size:12.5px; color:var(--text-secondary); margin-top:6px;">
-      为防止还原中国时区、地区与 IPv6 时发生瞬间漏 IP，系统将严格按以下 4 步顺序执行：
+      为防止还原系统时区、地区与 IPv6 时发生瞬间漏 IP，系统将严格按以下 4 步顺序执行并逐项回读验证：
     </p>
     <div class="step-list">
-      <div class="step-item"><span class="step-num">1</span><div><strong>先启用防火墙硬锁死</strong>：立刻阻断 Claude 桌面版与 Claude Code CLI 的全部出站流量。</div></div>
+      <div class="step-item"><span class="step-num">1</span><div><strong>先启用并核验防火墙硬锁死</strong>：立刻阻断已发现的 Claude 桌面版、本地 CLI 可执行文件及 Anthropic 域名/IP 段出站流量。</div></div>
       <div class="step-item"><span class="step-num">2</span><div><strong>清零全部 Claude 与 CLI 进程</strong>：强杀 <code>Claude.exe</code>、<code>claude.exe</code> 及 <code>@anthropic-ai/claude-code</code> 进程并核验 0 残留。</div></div>
-      <div class="step-item"><span class="step-num">3</span><div><strong>安全还原 Windows 原始基线</strong>：恢复原始时区（中国标准时间）、<code>zh-CN</code> 地区格式、原始网卡 IPv6 与 DNS 缓存。</div></div>
-      <div class="step-item"><span class="step-num">4</span><div><strong>保持锁死防误触</strong>：日常使用国内软件完全恢复原样，同时 Claude/CLI 继续保持断网锁死，手滑误点也绝对连不出去。</div></div>
+      <div class="step-item"><span class="step-num">3</span><div><strong>还原 Windows 原始基线并回读</strong>：恢复备份的原始时区、地区格式与各网卡原始 IPv6 开关状态，并刷新 DNS 缓存。</div></div>
+      <div class="step-item"><span class="step-num">4</span><div><strong>保持锁死防误触</strong>：日常国内软件恢复原样，Claude/CLI 继续保持断网锁死态，避免日常误点导致直连。</div></div>
+    </div>
+    <div id="restoreFallbackBox" style="display:none; padding:10px 12px; border-radius:10px; border:1px solid var(--warn-border); background:var(--warn-bg); color:var(--warn-text); font-size:12px; margin-bottom:14px;">
+      <div style="font-weight:600; margin-bottom:6px;">未检测到可信的初始系统基线（升级前未留存或文件损坏）</div>
+      <label style="display:flex; align-items:flex-start; gap:8px; cursor:pointer;">
+        <input id="chkRestorePreset" type="checkbox" style="margin-top:2px;" />
+        <span>我明确确认改用国内日常预设：恢复为 <strong>中国标准时间 (China Standard Time)</strong>、<strong>zh-CN</strong> 地区格式，并开启活跃物理网卡 IPv6。</span>
+      </label>
     </div>
     <div class="modal-actions">
       <button id="btnCancelRestore" class="btn">取消</button>
@@ -1122,6 +1128,27 @@
   </div>
 </div>
 
+<template id="guard-template-1"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ok-accent)" stroke-width="2.2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg></template>
+<template id="guard-template-2"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--warn-accent)" stroke-width="2.2"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></template>
+<template id="guard-template-3"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--err-accent)" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg></template>
+<template id="guard-template-4"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--text-muted)" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="8" y1="12" x2="16" y2="12"/></svg></template>
+<template id="guard-template-5"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></template>
+<template id="guard-template-6"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg></template>
+<template id="guard-template-7"><span class="dot"></span>检测中</template>
+<template id="guard-template-8"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>紧急启用防火墙锁死</template>
+<template id="guard-template-9"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></template>
+<template id="guard-template-10"><span class="dot"></span>已锁死</template>
+<template id="guard-template-11"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>复检通过后解锁</template>
+<template id="guard-template-12"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></template>
+<template id="guard-template-13"><span class="dot"></span>部分防护</template>
+<template id="guard-template-14"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>重新完整锁死</template>
+<template id="guard-template-15"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg></template>
+<template id="guard-template-16"><span class="dot"></span>状态未知</template>
+<template id="guard-template-17"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>立即启用防火墙锁死</template>
+<template id="guard-template-18"><span class="dot"></span>未达标</template>
+<template id="guard-template-19"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg></template>
+<template id="guard-template-20"><span class="dot"></span>已解锁</template>
+<template id="guard-template-21"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>强制锁死并切断连接</template>
 <script>
 const IS_HOSTED = Boolean(window.chrome && window.chrome.webview);
 function postHost(action, payload = {}) {
@@ -1149,18 +1176,28 @@ const PROBE_CATS = {
   '保镖':'守护','规则置顶':'守护','客户端语言':'环境','ASN属性':'网络','生态可达性':'网络',
   'IP纯净度':'信誉','IP代理标记':'信誉','IP机房属性':'信誉','IP黑名单':'信誉'
 };
-const REP_NAMES = new Set(['IP纯净度','IP代理标记','IP机房属性','IP黑名单']);
 const OPTIONAL_RULES = ['IP一致','DNS','WebRTC','客户端语言','ASN属性','生态可达性','IP纯净度','IP代理标记','IP机房属性','IP黑名单'];
+const OPTIONAL_SET = new Set(OPTIONAL_RULES);
 
-let state = {
+const DEMO_STATE = {
+  loading: false,
+  lockStatus: 'UNLOCKED',
   locked: false,
   envReady: true,
+  firewallProfilesOn: true,
+  desktopCovered: true,
+  cliNativeCovered: true,
+  cliCoverageMode: 'native-fw+domain-ip+hosts+guard',
+  degradedReasons: [],
+  firstSetupPending: false,
   currentAccount: 'A',
   archived: ['A', 'B'],
   accMeta: { B: 'dev-backup · 11-28' },
   proxyMode: 'clash-verge',
+  flclashPort: '',
   filter: 'all',
-  baseline: '中国标准时间 · zh-CN · IPv6(2)',
+  baselineStatus: 'captured',
+  baseline: '中国标准时间 · zh-CN · IPv6(2/2)',
   disabledRules: [],
   checks: [
     { name: '代理内核', state: 'ok', detail: 'Clash Verge (verge-mihomo) 运行中' },
@@ -1169,26 +1206,55 @@ let state = {
     { name: 'IP一致', state: 'ok', detail: '与上次及 48h 历史完全一致' },
     { name: '时区', state: 'ok', detail: 'America/Los_Angeles (UTC-8)' },
     { name: '地区', state: 'ok', detail: 'en-US 与目标区一致' },
-    { name: 'IPv6', state: 'ok', detail: '所有物理网卡 IPv6 旁路已关闭' },
-    { name: 'DNS', state: 'ok', detail: 'Fake-IP 198.18.0.x 隧道接管' },
+    { name: 'IPv6', state: 'ok', detail: '已关闭(2网卡已核验)' },
+    { name: 'DNS', state: 'ok', detail: '走隧道 (198.18.0.x)' },
     { name: 'WebRTC', state: 'ok', detail: '多节点 STUN 交叉探测 0 泄漏' },
-    { name: '保镖', state: 'ok', detail: 'Desktop + CLI 2s 断网急停在线' },
+    { name: '保镖', state: 'ok', detail: 'v2.0.0 运行中 · 心跳 1s 前' },
     { name: '规则置顶', state: 'ok', detail: 'Anthropic / Claude 生态已置顶' },
-    { name: '客户端语言', state: 'ok', detail: 'en-US' },
-    { name: 'ASN属性', state: 'ok', detail: 'Residential ISP (非机房)' },
-    { name: '生态可达性', state: 'ok', detail: 'claude.ai / api.anthropic.com 200' },
+    { name: '客户端语言', state: 'ok', detail: 'Claude=en-US' },
+    { name: 'ASN属性', state: 'ok', detail: 'ISP(Residential)' },
+    { name: '生态可达性', state: 'ok', detail: 'claude.ai:200 api:401' },
     { name: 'IP纯净度', state: 'ok', detail: '低风险评分 (0.04)' },
-    { name: 'IP代理标记', state: 'ok', detail: '未检出公开代理池标记' },
-    { name: 'IP机房属性', state: 'ok', detail: '非数据中心 ASN' },
+    { name: 'IP代理标记', state: 'ok', detail: '公开代理 否 · VPN 否 · Tor 否' },
+    { name: 'IP机房属性', state: 'ok', detail: '非机房地址' },
     { name: 'IP黑名单', state: 'skip', detail: '未配置第三方信誉源' }
   ]
 };
 
-function iconSvg(kind) {
-  if (kind === 'ok') return '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ok-accent)" stroke-width="2.2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>';
-  if (kind === 'warn') return '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--warn-accent)" stroke-width="2.2"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>';
-  if (kind === 'fail') return '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--err-accent)" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>';
-  return '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--text-muted)" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="8" y1="12" x2="16" y2="12"/></svg>';
+// In hosted desktop app mode, start strictly in UNKNOWN/loading state — NEVER fabricate healthy/locked data!
+let state = IS_HOSTED ? {
+  loading: true,
+  lockStatus: 'UNKNOWN',
+  locked: false,
+  envReady: false,
+  firewallProfilesOn: false,
+  desktopCovered: false,
+  cliNativeCovered: false,
+  cliCoverageMode: 'unknown',
+  degradedReasons: [],
+  firstSetupPending: false,
+  currentAccount: 'none',
+  archived: [],
+  accMeta: {},
+  proxyMode: 'clash-verge',
+  flclashPort: '',
+  filter: 'all',
+  baselineStatus: 'missing',
+  baseline: '正在读取本机基线…',
+  disabledRules: [],
+  checks: []
+} : Object.assign({}, DEMO_STATE);
+
+let lastSavedFlclashPort = '';
+
+function createSvgIcon(kind) {
+  const wrap = document.createElement('span');
+  wrap.className = 'probe-icon';
+  if (kind === 'ok') wrap.replaceChildren(document.getElementById('guard-template-1').content.cloneNode(true));
+  else if (kind === 'warn') wrap.replaceChildren(document.getElementById('guard-template-2').content.cloneNode(true));
+  else if (kind === 'fail') wrap.replaceChildren(document.getElementById('guard-template-3').content.cloneNode(true));
+  else wrap.replaceChildren(document.getElementById('guard-template-4').content.cloneNode(true));
+  return wrap;
 }
 
 function appendLog(msg, kind = 'info') {
@@ -1201,16 +1267,16 @@ function appendLog(msg, kind = 'info') {
   if (kind === 'err') div.className = 'log-line-err';
   div.textContent = `[${ts}] ${msg}`;
   box.prepend(div);
-  while (box.children.length > 5) box.removeChild(box.lastChild);
+  while (box.children.length > 6) box.removeChild(box.lastChild);
 }
 
 function renderAll() {
-  // 1. Hero Lock / Guard State
   const heroIcon = document.getElementById('heroIcon');
   const heroTitle = document.getElementById('heroTitle');
   const heroDesc = document.getElementById('heroDesc');
   const lockPill = document.getElementById('lockPill');
   const btnLock = document.getElementById('btnLockToggle');
+  const btnFixTop = document.getElementById('btnFixTop');
   const boxDesktop = document.getElementById('boxDesktop');
   const boxCli = document.getElementById('boxCli');
   const tagDesktop = document.getElementById('tagDesktop');
@@ -1218,72 +1284,179 @@ function renderAll() {
   const metaDesktop = document.getElementById('metaDesktop');
   const metaCli = document.getElementById('metaCli');
 
-  if (state.locked || !state.envReady) {
+  const ls = state.lockStatus || 'UNKNOWN';
+  const canSwitch = (!state.loading && ls === 'UNLOCKED' && state.envReady === true);
+
+  btnFixTop.replaceChildren(document.getElementById('guard-template-5').content.cloneNode(true));
+  btnFixTop.appendChild(document.createTextNode(state.firstSetupPending ? '完成首次配置' : '一键修复环境'));
+
+  if (state.loading) {
+    heroIcon.className = 'hero-icon';
+    heroIcon.replaceChildren(document.getElementById('guard-template-6').content.cloneNode(true));
+    heroTitle.textContent = '正在核验本机安全状态…';
+    heroDesc.textContent = '正在实时读取防火墙规则、hosts 状态与 18 项安检探针';
+    lockPill.className = 'pill pill-muted';
+    lockPill.replaceChildren(document.getElementById('guard-template-7').content.cloneNode(true));
+    boxDesktop.className = 'target-box';
+    boxCli.className = 'target-box';
+    tagDesktop.className = 'probe-badge skip'; tagDesktop.textContent = '核验中';
+    tagCli.className = 'probe-badge skip'; tagCli.textContent = '核验中';
+    metaDesktop.textContent = '读取 Claude 桌面版防火墙与进程状态…';
+    metaCli.textContent = '读取 Claude Code CLI 防护覆盖状态…';
+    btnLock.className = 'btn btn-danger-soft';
+    btnLock.dataset.intent = 'lock';
+    btnLock.replaceChildren(document.getElementById('guard-template-8').content.cloneNode(true));
+  } else if (ls === 'LOCKED') {
     heroIcon.className = 'hero-icon locked';
-    heroIcon.innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>';
-    heroTitle.textContent = state.locked ? '已强制熔断锁死 · 禁止出站' : '环境未达标 · 已强制锁死';
-    heroDesc.textContent = 'Windows 防火墙 + 进程守卫已切断 Claude 桌面版与 CLI 一切连接';
+    heroIcon.replaceChildren(document.getElementById('guard-template-9').content.cloneNode(true));
+    heroTitle.textContent = '已核验防火墙硬锁死 · 禁止出站';
+    heroDesc.textContent = '已核验 Windows 防火墙 + hosts 域名熔断 + 2 秒进程守卫全部生效';
     lockPill.className = 'pill pill-err';
-    lockPill.innerHTML = '<span class="dot"></span>已锁死';
+    lockPill.replaceChildren(document.getElementById('guard-template-10').content.cloneNode(true));
     boxDesktop.className = 'target-box locked';
     boxCli.className = 'target-box locked';
     tagDesktop.className = 'probe-badge fail'; tagDesktop.textContent = '已阻断';
     tagCli.className = 'probe-badge fail'; tagCli.textContent = '已阻断';
-    metaDesktop.textContent = 'Claude.exe 防火墙禁止出站';
-    metaCli.textContent = 'claude / node 防火墙禁止出站';
+    metaDesktop.textContent = state.desktopCovered ? 'Claude.exe (含 MSIX) 出站已阻断' : '域 IP + hosts + 2s 守卫阻断';
+    metaCli.textContent = `覆盖策略: ${state.cliCoverageMode || 'domain-ip+hosts+guard'}`;
     btnLock.className = 'btn btn-ok-soft';
-    btnLock.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>复检通过后解锁';
+    btnLock.dataset.intent = 'unlock';
+    btnLock.replaceChildren(document.getElementById('guard-template-11').content.cloneNode(true));
+  } else if (ls === 'PARTIAL') {
+    heroIcon.className = 'hero-icon locked';
+    heroIcon.replaceChildren(document.getElementById('guard-template-12').content.cloneNode(true));
+    heroTitle.textContent = '锁死防护不完整 · 存在缺口';
+    heroDesc.textContent = (state.degradedReasons && state.degradedReasons.length > 0)
+      ? state.degradedReasons[0]
+      : '防火墙服务、hosts 标记或目标程序规则未完全对齐，请重新完整锁死';
+    lockPill.className = 'pill pill-warn';
+    lockPill.replaceChildren(document.getElementById('guard-template-13').content.cloneNode(true));
+    boxDesktop.className = 'target-box locked';
+    boxCli.className = 'target-box locked';
+    tagDesktop.className = 'probe-badge warn'; tagDesktop.textContent = state.desktopCovered ? '已覆盖' : '待加固';
+    tagCli.className = 'probe-badge warn'; tagCli.textContent = state.cliNativeCovered ? '已覆盖' : '待加固';
+    metaDesktop.textContent = state.firewallProfilesOn ? '规则或 hosts 不完整' : 'Windows 防火墙未开启';
+    metaCli.textContent = `覆盖策略: ${state.cliCoverageMode || 'partial'}`;
+    btnLock.className = 'btn btn-danger-soft';
+    btnLock.dataset.intent = 'lock';
+    btnLock.replaceChildren(document.getElementById('guard-template-14').content.cloneNode(true));
+  } else if (ls === 'UNKNOWN') {
+    heroIcon.className = 'hero-icon locked';
+    heroIcon.replaceChildren(document.getElementById('guard-template-15').content.cloneNode(true));
+    heroTitle.textContent = '防火墙状态未知 · 已暂停切换';
+    heroDesc.textContent = '未能读取本机防火墙与 hosts 状态，已按 fail-closed 禁用账号切换';
+    lockPill.className = 'pill pill-warn';
+    lockPill.replaceChildren(document.getElementById('guard-template-16').content.cloneNode(true));
+    boxDesktop.className = 'target-box';
+    boxCli.className = 'target-box';
+    tagDesktop.className = 'probe-badge warn'; tagDesktop.textContent = '未知';
+    tagCli.className = 'probe-badge warn'; tagCli.textContent = '未知';
+    metaDesktop.textContent = '请点击重新安检或直接启用防火墙锁死';
+    metaCli.textContent = '请点击重新安检或直接启用防火墙锁死';
+    btnLock.className = 'btn btn-danger-soft';
+    btnLock.dataset.intent = 'lock';
+    btnLock.replaceChildren(document.getElementById('guard-template-17').content.cloneNode(true));
+  } else if (!state.envReady) {
+    // HONEST STATE: Unlocked + Audit Failed! Never pretend firewall is locked when it isn't!
+    heroIcon.className = 'hero-icon locked';
+    heroIcon.replaceChildren(document.getElementById('guard-template-12').content.cloneNode(true));
+    heroTitle.textContent = '环境未达标 · 防火墙尚未锁死';
+    heroDesc.textContent = '已禁止切换账号；建议立即点击下方启用防火墙锁死，或先一键修复环境';
+    lockPill.className = 'pill pill-err';
+    lockPill.replaceChildren(document.getElementById('guard-template-18').content.cloneNode(true));
+    boxDesktop.className = 'target-box locked';
+    boxCli.className = 'target-box locked';
+    tagDesktop.className = 'probe-badge fail'; tagDesktop.textContent = '禁切号';
+    tagCli.className = 'probe-badge fail'; tagCli.textContent = '待锁死';
+    metaDesktop.textContent = '当前未启防火墙阻断，请立即锁死或修复';
+    metaCli.textContent = '当前未启防火墙阻断，请立即锁死或修复';
+    btnLock.className = 'btn btn-danger-soft';
+    btnLock.dataset.intent = 'lock';
+    btnLock.replaceChildren(document.getElementById('guard-template-17').content.cloneNode(true));
   } else {
     heroIcon.className = 'hero-icon';
-    heroIcon.innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>';
+    heroIcon.replaceChildren(document.getElementById('guard-template-19').content.cloneNode(true));
     heroTitle.textContent = '环境已达标 · 允许安全运行';
-    heroDesc.textContent = '防火墙同步在线，2 秒高频守护 Claude 桌面版与 CLI';
+    heroDesc.textContent = '实时安检全部通过，后台保镖按 2 秒周期巡检 Desktop 与 CLI';
     lockPill.className = 'pill pill-ok';
-    lockPill.innerHTML = '<span class="dot"></span>已解锁';
+    lockPill.replaceChildren(document.getElementById('guard-template-20').content.cloneNode(true));
     boxDesktop.className = 'target-box ok';
     boxCli.className = 'target-box ok';
     tagDesktop.className = 'probe-badge ok'; tagDesktop.textContent = '已放行';
     tagCli.className = 'probe-badge ok'; tagCli.textContent = '已守护';
-    metaDesktop.textContent = '防火墙规则: 放行 · 2s 断网急停';
-    metaCli.textContent = 'claude.exe / node · 同步防漏保护';
+    metaDesktop.textContent = '防火墙规则: 放行 · 2s 周期断网急停';
+    metaCli.textContent = 'claude.exe / node · 同步 2s 断网急停';
     btnLock.className = 'btn btn-danger-soft';
-    btnLock.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>强制锁死并切断连接';
+    btnLock.dataset.intent = 'lock';
+    btnLock.replaceChildren(document.getElementById('guard-template-21').content.cloneNode(true));
   }
 
-  document.getElementById('baselineInfo').textContent = state.baseline;
-  document.getElementById('currentSlotBadge').textContent = state.currentAccount === 'none' ? '当前：未初始化' : `当前：账号 ${state.currentAccount}`;
+  document.getElementById('baselineInfo').textContent = state.baseline || '尚未捕获';
+  document.getElementById('currentSlotBadge').textContent = state.loading
+    ? '当前：检测中'
+    : (state.currentAccount === 'none' ? '当前：未初始化' : `当前：账号 ${state.currentAccount}`);
 
-  // 2. Vault Cards
+  // Sync FlClash port input cleanly without clobbering user edit
+  const flInput = document.getElementById('flclashPort');
+  if (document.activeElement !== flInput && typeof state.flclashPort === 'string') {
+    flInput.value = state.flclashPort;
+    lastSavedFlclashPort = state.flclashPort;
+  }
+
+  // 2. Vault Cards (strictly DOM API + textContent — zero innerHTML XSS!)
   const vg = document.getElementById('vaultGrid');
-  vg.innerHTML = '';
+  vg.textContent = '';
   ['A', 'B', 'C', 'D'].forEach(slot => {
     const active = state.currentAccount === slot;
-    const archived = state.archived.includes(slot);
+    const archived = Array.isArray(state.archived) && state.archived.includes(slot);
     const btn = document.createElement('button');
     btn.className = 'vault-card' + (active ? ' active' : '');
-    btn.disabled = state.locked || !state.envReady;
-    const badge = active
-      ? '<span class="probe-badge ok">运行中</span>'
-      : (archived ? '<span class="probe-badge skip">已建档</span>' : '<span class="probe-badge skip">空槽位</span>');
-    const sub = active ? '当前独立隔离卷' : (archived ? (state.accMeta[slot] || '独立快照就绪') : '点击初始化独立槽位');
-    btn.innerHTML = `
-      <div class="vault-top"><span class="vault-letter">${slot}</span>${badge}</div>
-      <div class="vault-label">独立账号 ${slot}</div>
-      <div class="vault-sub">${sub}</div>`;
+    btn.disabled = !canSwitch;
+
+    const top = document.createElement('div');
+    top.className = 'vault-top';
+    const letter = document.createElement('span');
+    letter.className = 'vault-letter';
+    letter.textContent = slot;
+    const badge = document.createElement('span');
+    badge.className = active ? 'probe-badge ok' : 'probe-badge skip';
+    badge.textContent = active ? '运行中' : (archived ? '已建档' : '空槽位');
+    top.appendChild(letter);
+    top.appendChild(badge);
+
+    const lbl = document.createElement('div');
+    lbl.className = 'vault-label';
+    lbl.textContent = `独立账号 ${slot}`;
+
+    const sub = document.createElement('div');
+    sub.className = 'vault-sub';
+    const metaVal = (state.accMeta && state.accMeta[slot]) ? String(state.accMeta[slot]) : '';
+    sub.textContent = active ? '当前桌面独立隔离卷' : (archived ? (metaVal || '独立快照就绪') : '点击初始化桌面独立槽位');
+
+    btn.appendChild(top);
+    btn.appendChild(lbl);
+    btn.appendChild(sub);
     btn.onclick = () => postHost('switch', { slot });
     vg.appendChild(btn);
   });
 
-  // 3. Proxy Popover Menu
+  // 3. Proxy Popover Menu (strictly DOM API + textContent)
   const curProxy = PROXIES.find(p => p.tag === state.proxyMode) || PROXIES[0];
   document.getElementById('proxyTriggerText').textContent = curProxy.label;
   const pm = document.getElementById('proxyMenu');
-  pm.innerHTML = '';
+  pm.textContent = '';
   PROXIES.forEach(p => {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'select-opt' + (p.tag === state.proxyMode ? ' selected' : '');
-    b.innerHTML = `<span>${p.label}</span>${p.tag === state.proxyMode ? '<span>✓</span>' : ''}`;
+    const sp1 = document.createElement('span');
+    sp1.textContent = p.label;
+    b.appendChild(sp1);
+    if (p.tag === state.proxyMode) {
+      const sp2 = document.createElement('span');
+      sp2.textContent = '✓';
+      b.appendChild(sp2);
+    }
     b.onclick = () => {
       state.proxyMode = p.tag;
       pm.classList.remove('open');
@@ -1293,54 +1466,82 @@ function renderAll() {
     pm.appendChild(b);
   });
 
-  // 4. 18-Probe Checklist & Score
-  const passCount = state.checks.filter(c => c.state === 'ok').length;
-  const failCount = state.checks.filter(c => c.state === 'fail').length;
-  const warnCount = state.checks.filter(c => c.state === 'warn').length;
-  const pct = Math.round((passCount / state.checks.length) * 100);
-  document.getElementById('auditPct').textContent = `${pct}%`;
-  document.getElementById('auditFrac').textContent = `${passCount} / ${state.checks.length} 已就绪`;
+  // 4. 18-Probe Checklist & Score (strictly DOM API + textContent — zero XSS on reputation provider strings!)
+  const checks = Array.isArray(state.checks) ? state.checks : [];
+  const total = checks.length;
+  const passCount = checks.filter(c => c.state === 'ok').length;
+  const failCount = checks.filter(c => c.state === 'fail').length;
+  const warnCount = checks.filter(c => c.state === 'warn').length;
+  const pct = total > 0 ? Math.round((passCount / total) * 100) : 0;
+  document.getElementById('auditPct').textContent = state.loading ? '--%' : `${pct}%`;
+  document.getElementById('auditFrac').textContent = state.loading ? '检测中…' : `${passCount} / ${total} 已就绪`;
   const bar = document.getElementById('auditBar');
   bar.style.width = `${pct}%`;
   bar.className = 'progress-fill' + (failCount > 0 ? ' err' : (warnCount > 0 ? ' warn' : ''));
 
   const list = document.getElementById('probeList');
-  list.innerHTML = '';
-  const visible = state.checks.filter(c => {
-    if (state.filter === 'core') return !REP_NAMES.has(c.name);
-    if (state.filter === 'rep') return REP_NAMES.has(c.name);
+  list.textContent = '';
+  const visible = checks.filter(c => {
+    if (state.filter === 'core') return !OPTIONAL_SET.has(c.name);
+    if (state.filter === 'opt') return OPTIONAL_SET.has(c.name);
     if (state.filter === 'issue') return c.state !== 'ok';
     return true;
   });
+  const labelMap = { ok: '通过', warn: '警告', fail: '阻断', skip: '跳过' };
   visible.forEach(c => {
-    const labelMap = { ok: '通过', warn: '警告', fail: '阻断', skip: '跳过' };
+    const safeState = (c.state === 'ok' || c.state === 'warn' || c.state === 'fail' || c.state === 'skip') ? c.state : 'fail';
     const row = document.createElement('div');
-    row.className = `probe-row ${c.state}`;
-    row.title = c.detail;
-    row.innerHTML = `
-      <span class="probe-icon">${iconSvg(c.state)}</span>
-      <span class="probe-name-wrap">
-        <span class="probe-cat">[${PROBE_CATS[c.name] || '系统'}]</span>
-        <span class="probe-name">${c.name}</span>
-      </span>
-      <span class="probe-detail">${c.detail}</span>
-      <span class="probe-badge ${c.state}">${labelMap[c.state] || '等待'}</span>`;
+    row.className = `probe-row ${safeState}`;
+    row.title = String(c.detail || '');
+
+    row.appendChild(createSvgIcon(safeState));
+
+    const nw = document.createElement('span');
+    nw.className = 'probe-name-wrap';
+    const cat = document.createElement('span');
+    cat.className = 'probe-cat';
+    cat.textContent = `[${PROBE_CATS[c.name] || '系统'}]`;
+    const nm = document.createElement('span');
+    nm.className = 'probe-name';
+    nm.textContent = String(c.name || '');
+    nw.appendChild(cat);
+    nw.appendChild(nm);
+    row.appendChild(nw);
+
+    const det = document.createElement('span');
+    det.className = 'probe-detail';
+    det.textContent = String(c.detail || '');
+    row.appendChild(det);
+
+    const bd = document.createElement('span');
+    bd.className = `probe-badge ${safeState}`;
+    bd.textContent = labelMap[safeState] || '等待';
+    row.appendChild(bd);
+
     list.appendChild(row);
   });
 
-  // 5. Rules Grid
+  // 5. Rules Grid (strictly DOM API + textContent)
   const rg = document.getElementById('rulesGrid');
-  rg.innerHTML = '';
+  rg.textContent = '';
+  const disabledArr = Array.isArray(state.disabledRules) ? state.disabledRules : [];
   OPTIONAL_RULES.forEach(name => {
-    const enabled = !state.disabledRules.includes(name);
+    const enabled = !disabledArr.includes(name);
     const row = document.createElement('div');
     row.className = 'rule-row';
-    row.innerHTML = `<span>${name}</span><button type="button" class="switch ${enabled ? 'on' : ''}" aria-pressed="${enabled}"></button>`;
-    row.querySelector('button').onclick = () => {
+    const sp = document.createElement('span');
+    sp.textContent = name;
+    const sw = document.createElement('button');
+    sw.type = 'button';
+    sw.className = 'switch' + (enabled ? ' on' : '');
+    sw.setAttribute('aria-pressed', String(enabled));
+    sw.onclick = () => {
       if (state.disabledRules.includes(name)) state.disabledRules = state.disabledRules.filter(x => x !== name);
       else state.disabledRules.push(name);
       renderAll();
     };
+    row.appendChild(sp);
+    row.appendChild(sw);
     rg.appendChild(row);
   });
 }
@@ -1348,25 +1549,28 @@ function renderAll() {
 // Demo handlers when previewed standalone in browser
 function handleDemoAction(action, payload) {
   if (action === 'lock') {
+    state.lockStatus = 'LOCKED';
     state.locked = true;
     renderAll();
     appendLog('已启用防火墙硬锁死 WANHE-ClaudeGuard-Lockdown，并切断 Claude 桌面版与 Claude Code CLI 连接。', 'err');
   } else if (action === 'unlock') {
+    state.lockStatus = 'UNLOCKED';
     state.locked = false;
     state.envReady = true;
     renderAll();
     appendLog('18 项安检复核通过，已解除防火墙锁死并恢复 2 秒进程守卫。', 'ok');
   } else if (action === 'restore-system') {
+    state.lockStatus = 'LOCKED';
     state.locked = true;
     renderAll();
-    appendLog('安全还原完成：① 已先锁死防火墙并清零 Desktop/CLI 进程 → ② 已还原中国标准时间、zh-CN 与原始网卡 IPv6。', 'warn');
+    appendLog('安全还原并回读验证完成：① 已先锁死防火墙并清零 Desktop/CLI 进程 → ② 已还原中国标准时间、zh-CN 与原始网卡 IPv6 并刷新 DNS 缓存。', 'warn');
   } else if (action === 'refresh') {
     appendLog('已重新完成 18 项系统级防封探针检测（17 通过 / 1 跳过）。', 'ok');
   } else if (action === 'switch') {
     state.currentAccount = payload.slot;
     if (!state.archived.includes(payload.slot)) state.archived.push(payload.slot);
     renderAll();
-    appendLog(`已完成切换前复检，隔离数据卷已原子切换至独立账号 ${payload.slot}。`, 'ok');
+    appendLog(`已完成切换前实时复检，桌面隔离数据卷已原子切换至独立账号 ${payload.slot}。`, 'ok');
   } else if (action === 'open-url') {
     window.open(payload.url, '_blank');
   } else {
@@ -1422,18 +1626,41 @@ document.addEventListener('click', () => document.getElementById('proxyMenu').cl
 
 document.getElementById('btnRefresh').onclick = () => postHost('refresh');
 document.getElementById('btnFixTop').onclick = () => postHost('fix');
-document.getElementById('btnLockToggle').onclick = () => postHost(state.locked ? 'unlock' : 'lock');
-document.getElementById('btnRestoreTop').onclick = () => document.getElementById('restoreModal').classList.add('open');
+document.getElementById('btnLockToggle').onclick = () => {
+  const intent = document.getElementById('btnLockToggle').dataset.intent || 'lock';
+  postHost(intent);
+};
+
+document.getElementById('btnRestoreTop').onclick = () => {
+  const needsPreset = (state.baselineStatus !== 'captured' && state.baselineStatus !== 'captured_v1');
+  const box = document.getElementById('restoreFallbackBox');
+  const chk = document.getElementById('chkRestorePreset');
+  const confirmBtn = document.getElementById('btnConfirmRestore');
+  box.style.display = needsPreset ? 'block' : 'none';
+  chk.checked = false;
+  confirmBtn.disabled = needsPreset;
+  document.getElementById('restoreModal').classList.add('open');
+};
+document.getElementById('chkRestorePreset').onchange = (e) => {
+  document.getElementById('btnConfirmRestore').disabled = !e.target.checked;
+};
 document.getElementById('btnCancelRestore').onclick = () => document.getElementById('restoreModal').classList.remove('open');
 document.getElementById('btnConfirmRestore').onclick = () => {
+  const needsPreset = (state.baselineStatus !== 'captured' && state.baselineStatus !== 'captured_v1');
   document.getElementById('restoreModal').classList.remove('open');
-  postHost('restore-system');
+  postHost('restore-system', needsPreset ? { preset: 'zh-CN' } : {});
 };
+
 document.getElementById('btnDiag').onclick = () => postHost('export-diagnostics');
 document.getElementById('btnCheckUpdate').onclick = () => postHost('check-update');
 document.getElementById('btnOpenNetCheck').onclick = () => postHost('open-url', { url: 'https://ai.wanhe.info/tools/network-check/' });
 document.getElementById('btnOpenWanheNet').onclick = () => postHost('open-url', { url: 'https://ai.wanhe.info/network-env/' });
-document.getElementById('flclashPort').addEventListener('blur', (e) => postHost('set-flclash-controller', { port: e.target.value.trim() || 'auto' }));
+document.getElementById('flclashPort').addEventListener('blur', (e) => {
+  const cur = e.target.value.trim();
+  if (cur === lastSavedFlclashPort) return;
+  lastSavedFlclashPort = cur;
+  postHost('set-flclash-controller', { port: cur || 'auto' });
+});
 document.querySelectorAll('.tool-tile').forEach(btn => {
   btn.onclick = () => {
     document.getElementById('toolOutput').value = `正在执行 ${btn.dataset.tool} ...`;
@@ -1443,15 +1670,18 @@ document.querySelectorAll('.tool-tile').forEach(btn => {
 document.getElementById('btnRulesReset').onclick = () => { state.disabledRules = []; renderAll(); };
 document.getElementById('btnRulesSave').onclick = () => postHost('set-check-config', { disabled: state.disabledRules });
 
-// Support URL query ?theme=dark&locked=1 for instant visual preview screenshots
-const qs = new URLSearchParams(location.search);
-if (qs.get('theme') === 'dark') {
-  document.documentElement.classList.add('dark');
-  document.getElementById('iconSun').style.display = 'none';
-  document.getElementById('iconMoon').style.display = 'block';
-}
-if (qs.get('locked') === '1') {
-  state.locked = true;
+// Support URL query ?theme=dark&locked=1 for instant visual preview screenshots (demo mode only)
+if (!IS_HOSTED) {
+  const qs = new URLSearchParams(location.search);
+  if (qs.get('theme') === 'dark') {
+    document.documentElement.classList.add('dark');
+    document.getElementById('iconSun').style.display = 'none';
+    document.getElementById('iconMoon').style.display = 'block';
+  }
+  if (qs.get('locked') === '1') {
+    state.lockStatus = 'LOCKED';
+    state.locked = true;
+  }
 }
 
 renderAll();

@@ -1,3 +1,11 @@
+> **AGPL-3.0-only Modification Notice (2026-12-01)**: This distribution (**WANHE Claude Guard v2.0.0**) is a modified derivative work based on upstream [`YOURSJEYO/claude-switcher`](https://github.com/YOURSJEYO/claude-switcher) v1.10.0, modified by **WANHE AI** on **2026-12-01** to add the native Windows Edge WebView2 desktop host (`Source/Launcher.cs`, `Source/ui/index.html`), Windows Firewall + hosts lockdown engine (`Source/windows/wanhe-lockdown.ps1`), upgraded Desktop + Claude Code CLI polling guard (`Source/windows/claude-bodyguard.ps1`), and verified 4-step safe OS restore. Published under GNU AGPL-3.0-only (`LICENSE`); redistributed Microsoft WebView2 SDK DLLs carry separate notices in `THIRD-PARTY-NOTICES.txt`.
+
+## WANHE Windows 发行包
+
+使用说明见 [使用说明](../使用说明.txt)。在包根目录运行 powershell.exe -NoProfile -ExecutionPolicy Bypass -File Source\Build.ps1 可重新生成 x64 桌面程序。8 项硬性检查必须全部通过，可选项按配置判定。锁定复检保留 hosts 和防火墙阻断，要求能够核验运行中的代理规则。升级后如果提示守卫版本过旧，请点「一键修复环境」重启计划任务。
+
+以下为上游项目说明，涵盖其他平台和独立工具。
+
 <div align="center">
 
 # Claude 切换器

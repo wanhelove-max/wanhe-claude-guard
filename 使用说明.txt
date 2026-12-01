@@ -1,18 +1,26 @@
 ﻿WANHE AI · Claude 防封守护 v2.0.0（现代 WebView2 桌面版 · Windows x64）
-官网图文使用教程：https://ai.wanhe.info/tools/claude-guard/
+官网图文使用教程：https://ai.wanhe.info/tools/claude-guard/#tutorial
+
+【运行前提】
+- 操作系统：Windows 11（内置 Edge WebView2 Runtime）或 Windows 10 x64（如旧版 Win10 尚未预装，请先安装微软官方 Edge WebView2 Evergreen Runtime）。
+- 解压要求：请将整个 ZIP 解压到同一目录，确保 WANHE-ClaudeGuard.exe 与同级 3 个 WebView2 DLL（Microsoft.Web.WebView2.Core.dll、Microsoft.Web.WebView2.WinForms.dll、WebView2Loader.dll）位于同一文件夹，切勿单独拖出 EXE 运行。
 
 【5 步快速上手】
-1. 把整个 ZIP 解压到任意目录（请确保 WANHE-ClaudeGuard.exe 与同级 3 个 WebView2 DLL 在同一文件夹内），双击 WANHE-ClaudeGuard.exe 启动。
-2. 首次使用前，先安装 Claude 桌面版并在代理客户端（Clash Verge / FlClash / sing-box 等）中开启 TUN 模式。
-3. 在主界面点击右上角「一键修复环境」：程序会先自动把您电脑原本的时区（中国标准时间）、地区格式（zh-CN）和 IPv6 网卡名单备份到 system-baseline.json，再自动完成环境对齐并注册 2 秒高频守卫。
-4. 18 项硬性安检全部绿灯后，点击「复检通过后解锁」并在 A / B / C / D 独立隔离槽位中安全使用 Claude 桌面版与 Claude Code CLI。
-5. 用完想切回国内日常使用？直接点顶栏黄色按钮「断连并还原日常系统」：
-   ① 先在 Windows 防火墙 + Hosts 层 0 毫秒硬锁死 Claude 桌面版与 Claude Code CLI 出站；
-   ② 强杀全部 Claude.exe / claude.exe / @anthropic-ai/claude-code 进程并核验 0 残留；
-   ③ 确认彻底断联后，安全还原您的原始中国时区、zh-CN 地区格式、原始 IPv6 网卡与 DNS；
-   ④ 还原后 Claude 与 CLI 仍保持防火墙锁死态，防止日常手滑误点导致漏 IP 封号。
+1. 解压并双击 WANHE-ClaudeGuard.exe 启动；首次打开会先核验本机防火墙状态与 18 项环境探针（8 项硬性必过 + 10 项可配置），环境未达标时自动禁止切换账号，也可随时一键点「立即启用防火墙锁死」进入出站锁死态。
+2. 若使用无法提供兼容 Clash 控制接口的客户端，规则置顶项会阻止放行。先安装 Claude 桌面版或 Claude Code CLI，并在代理客户端（Clash Verge / FlClash / sing-box / WireGuard 等）中开启 TUN 虚拟网卡模式。
+3. 点击顶栏「完成首次配置 / 一键修复环境」：程序会先捕获并校验您电脑原本的时区、地区格式与全部网卡 IPv6 开关状态（写入 system-baseline.json），随后自动对齐环境、关闭 IPv6、刷新 DNS 缓存并注册/重启 2 秒周期后台保镖（无 72 小时任务超时限制）。
+4. 8 项必过检查均通过、可选检查符合当前配置且处于已解锁状态时，即可在 A / B / C / D 独立隔离槽位中安全切换 Claude 桌面版数据卷（每次切换前由核心实时复检并核验未锁死；注：Claude Code CLI 凭据独立存放于 ~/.claude，受防火墙锁死与 2 秒后台保镖共同保护，A–D 槽位仅切换桌面版数据卷）。
+5. 用完想切回国内日常使用？点击顶栏黄色按钮「断连并还原日常系统」：
+   ① 先在 Windows 防火墙（覆盖经典/MSIX 桌面版、本地 claude.exe 及 Anthropic 主网段）+ hosts 层启用硬锁死并回读验证；
+   ② 强杀 Claude.exe、claude.exe 及 @anthropic-ai/claude-code 进程并确认 0 残留；
+   ③ 确认彻底断联后，按原始基线逐项还原时区、当前用户地区格式与全部网卡原有 IPv6 开关状态并刷新 DNS 缓存，同时逐项回读验证（任一项失败都会如实报错）；
+   ④ 还原完成后 Claude/CLI 继续保持防火墙锁死态；下次要用时先开代理并点「复检通过后解锁」（复检期间保留 hosts 和全部防火墙阻断；启用生态可达性检查时，需要本机代理控制器提供可用的 HTTP 或 SOCKS 端口。复检通过后才解除并回读确认）。
 
-【安全边界与开源许可（GNU AGPL-3.0-only）】
-- 全部安检、防火墙锁死、2 秒进程守卫与一键还原均 100% 在本机运行，绝不上传任何账号密码或凭据。
-- 本单文件 EXE 无商业代码签名，首次打开若遇 Windows SmartScreen 提示，可核对官网 SHA-256 或直接运行 Source\Build.ps1 从公开源码自编译。
-- 本项目基于开源项目 YOURSJEYO/claude-switcher v1.10.0（https://github.com/YOURSJEYO/claude-switcher）重构为现代 Edge WebView2 桌面界面，并新增 Claude Desktop + Claude Code CLI 防火墙硬锁死、2 秒全家族守卫与 4 步原子安全还原引擎；同样完全遵循 GNU AGPL-3.0-only 开源协议发布（全文见 LICENSE，完整源码见 Source/ 与 https://github.com/wanhelove-max/wanhe-claude-guard）。
+【隐私、安全边界与开源许可】
+- 控制、防火墙锁死、hosts 熔断与账号快照均在本机执行，绝不上传任何账号密码或凭据；出口 IP / DNS / WebRTC / 生态可达性 / ASN / 选配 IP 信誉探测检查本机路由后访问检测端点。轮询与实际发包之间存在时间差，检测结果不代表持续断网保证。
+- 本程序无商业代码签名，首次运行若遇 Windows SmartScreen 提示，可先核对官网 SHA-256 或直接运行 Source\Build.ps1 从公开源码自行编译。
+- UAC 与便携包：请以普通用户运行主窗口。机器操作由同一 EXE 请求 UAC，提权后校验当前交互用户 SID、注册表中的用户目录和固定参数。内嵌的两个 PowerShell 脚本写到 %ProgramData%\WANHE-ClaudeGuard\bin，管理员和 SYSTEM 可写，Users 只读/执行。助手核对 SHA-256 并保持只读文件句柄直到子进程退出。解锁以数据方式读取五个设置。还原后由原用户进程设置并回读 HKCU 地区。
+- 便携 ZIP 未签名。从 Downloads 等可写目录启动时，EXE、相邻 DLL 和配置本身仍可能在批准 UAC 前被替换。请核对可信渠道的摘要，并将整套已验证文件放在管理员管理的目录后使用。若旧 ProgramData 目录所有者或 ACL 不可信，助手会停止，请由管理员离线检查、备份并迁移旧目录。
+- 共享 Node/Bun/Deno 解释器缺少专用程序阻断规则时，会显示部分保护。程序只确认已发现并覆盖的本机目标；两秒为检查后的等待时间。请在隔离 Windows 实例中验收该安装组合。
+- 本项目基于开源项目 YOURSJEYO/claude-switcher v1.10.0（https://github.com/YOURSJEYO/claude-switcher），由 WANHE AI 于 2026-12-01 修改重构为原生 Edge WebView2 桌面工作台，新增 Desktop(含 MSIX)/CLI 防火墙硬锁死、2 秒带心跳后台守卫与 4 步可校验安全还原引擎；同样完全遵循 GNU AGPL-3.0-only 开源协议发布（协议全文见 LICENSE，完整源码见 Source/ 与 https://github.com/wanhelove-max/wanhe-claude-guard）。
+- 同目录附带的 3 个 Microsoft.Web.WebView2 1.0.2903.40 DLL 属于微软第三方组件，其版权声明与许可条款全文见同目录 THIRD-PARTY-NOTICES.txt。
