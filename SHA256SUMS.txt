@@ -1,2 +1,2 @@
-ab5b0e8dd95d81fd000274c40294cd93a15ea7173c41474f2046ca9d2d6e0c47  WANHE-ClaudeGuard-2.0.0-Windows.zip
+8938568f96e029125e64f439e82160bcdf43c60d6340c494ff9cc53b5c77f6ba  WANHE-ClaudeGuard-2.0.0-Windows.zip
 261e1537e7aaebe6f18edde4c48087f855cb101e8fadc479d5b89c8704d990d8  WANHE-ClaudeGuard-2.0.0-Windows/WANHE-ClaudeGuard.exe

@@ -35,14 +35,14 @@
 ## 二、一键下载与校验
 
 - 📦 **Windows x64 一键解压即用包（含 WebView2 桌面端 + 配套 DLL + 完整源码 + LICENSE + THIRD-PARTY-NOTICES）**：  
-  👉 **[WANHE-ClaudeGuard-2.0.0-Windows.zip (911.0 KB)](https://github.com/wanhelove-max/wanhe-claude-guard/releases/download/v2.0.0/WANHE-ClaudeGuard-2.0.0-Windows.zip)**
+  👉 **[WANHE-ClaudeGuard-2.0.0-Windows.zip (799.5 KB)](https://github.com/wanhelove-max/wanhe-claude-guard/releases/download/v2.0.0/WANHE-ClaudeGuard-2.0.0-Windows.zip)**
 - ⚙️ **运行前提**：Windows 11 内置 Edge WebView2 Runtime；较早版本 Windows 10 需先安装微软官方 Edge WebView2 Evergreen Runtime。请完整解压整个 ZIP 到同一目录，不要单独拖出 EXE。
 - 📖 **5 步图文安装、锁死与还原教程**：[https://ai.wanhe.info/tools/claude-guard/#tutorial](https://ai.wanhe.info/tools/claude-guard/#tutorial)
 - 🍎 **macOS / Linux 原生版**：前往上游原项目 [YOURSJEYO/claude-switcher Releases](https://github.com/YOURSJEYO/claude-switcher/releases/latest)
 
 ### SHA-256 完整校验码
 ```text
-ab5b0e8dd95d81fd000274c40294cd93a15ea7173c41474f2046ca9d2d6e0c47  WANHE-ClaudeGuard-2.0.0-Windows.zip
+8938568f96e029125e64f439e82160bcdf43c60d6340c494ff9cc53b5c77f6ba  WANHE-ClaudeGuard-2.0.0-Windows.zip
 261e1537e7aaebe6f18edde4c48087f855cb101e8fadc479d5b89c8704d990d8  WANHE-ClaudeGuard.exe
 ```
 
