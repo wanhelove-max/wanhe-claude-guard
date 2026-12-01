@@ -935,6 +935,10 @@
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
                 强制锁死并切断连接
               </button>
+              <button id="btnUnlockPartial" class="btn btn-ok-soft" style="display:none; grid-column: 1 / -1;">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>
+                复检通过后解锁（解除当前残留锁死）
+              </button>
             </div>
 
             <div class="baseline-strip">
@@ -1288,6 +1292,8 @@ function renderAll() {
 
   const ls = state.lockStatus || 'UNKNOWN';
   const canSwitch = (!state.loading && ls === 'UNLOCKED' && state.envReady === true);
+  const btnUnlockPartial = document.getElementById('btnUnlockPartial');
+  if (btnUnlockPartial) btnUnlockPartial.style.display = (!state.loading && ls === 'PARTIAL') ? 'inline-flex' : 'none';
 
   btnFixTop.replaceChildren(document.getElementById('guard-template-5').content.cloneNode(true));
   btnFixTop.appendChild(document.createTextNode(state.firstSetupPending ? '完成首次配置' : '一键修复环境'));
@@ -1632,6 +1638,7 @@ document.getElementById('btnLockToggle').onclick = () => {
   const intent = document.getElementById('btnLockToggle').dataset.intent || 'lock';
   postHost(intent);
 };
+document.getElementById('btnUnlockPartial').onclick = () => postHost('unlock');
 
 document.getElementById('btnRestoreTop').onclick = () => {
   const needsPreset = (state.baselineStatus !== 'captured' && state.baselineStatus !== 'captured_v1');

@@ -386,13 +386,16 @@ function Test-HostsLockComplete {
 function Get-FirewallStatus {
     $profilesEnabled = $false
     $profileNames = @()
+    $disabledProfiles = @()
     try {
         $profs = @(Get-NetFirewallProfile -PolicyStore ActiveStore -ErrorAction Stop)
         $enabledProfs = @($profs | Where-Object { $_.Enabled -eq $true })
-        $profilesEnabled = (@('Domain','Private','Public') | Where-Object { $_ -notin @($enabledProfs.Name) }).Count -eq 0
+        $disabledProfiles = @('Domain','Private','Public' | Where-Object { $_ -notin @($enabledProfs.Name) })
+        $profilesEnabled = ($disabledProfiles.Count -eq 0)
         $profileNames = @($enabledProfs | Select-Object -ExpandProperty Name)
     } catch {
         $profilesEnabled = $false
+        $disabledProfiles = @('Domain','Private','Public')
     }
 
     $rules = @()
@@ -430,12 +433,13 @@ function Get-FirewallStatus {
     }
 
     return [pscustomobject]@{
-        profilesEnabled = $profilesEnabled
-        enabledProfiles = $profileNames
-        totalRules      = $rules.Count
-        effectiveRules  = $effectiveRules.Count
-        hasDomainIpRule = $hasDomainIpRule
-        coveredPrograms = @($coveredPrograms)
+        profilesEnabled  = $profilesEnabled
+        enabledProfiles  = $profileNames
+        disabledProfiles = $disabledProfiles
+        totalRules       = $rules.Count
+        effectiveRules   = $effectiveRules.Count
+        hasDomainIpRule  = $hasDomainIpRule
+        coveredPrograms  = @($coveredPrograms)
     }
 }
 
@@ -486,7 +490,10 @@ function Get-LockEvaluation {
         if (@($procs.desktopPids).Count + @($procs.cliPids).Count -gt 0) { $degraded += 'Claude processes still running' }
         if ($inv.cliNodeDetected) { $degraded += 'Node/Bun/Deno CLI lacks a program-specific firewall rule' }
         if ($inv.desktopPaths.Count + $inv.cliNativePaths.Count -eq 0) { $degraded += 'No verified native target' }
-        if (-not $fw.profilesEnabled) { $degraded += 'Windows 防火墙服务未启用，出站阻断无法生效' }
+        if (-not $fw.profilesEnabled) {
+            $offList = if ($fw.disabledProfiles -and $fw.disabledProfiles.Count -gt 0) { $fw.disabledProfiles -join '/' } else { 'ActiveStore' }
+            $degraded += "Windows 防火墙配置未开启（$offList），出站阻断规则无法生效"
+        }
         if ($fw.effectiveRules -eq 0) { $degraded += '缺少有效的防火墙出站阻断规则' }
         if (-not $fw.hasDomainIpRule) { $degraded += '缺少 Anthropic 域 IP 兜底阻断规则' }
         if (-not $hl.complete) { $degraded += 'hosts 域名熔断条目不完整或不可读' }
@@ -535,6 +542,20 @@ function Enable-FirewallLock([string]$Reason = 'manual') {
     $inv = Get-ClaudeTargetInventory
     if ($inv.cliNodeDetected -or ($inv.desktopPaths.Count + $inv.cliNativePaths.Count -eq 0)) {
         throw 'No complete program-rule coverage for this installation. Machine policy was left unchanged.'
+    }
+    # Ensure Windows Defender Firewall profiles (Domain/Private/Public) are enabled so outbound block rules take effect immediately!
+    try {
+        $curProfs = @(Get-NetFirewallProfile -PolicyStore ActiveStore -ErrorAction Stop)
+        $offProfs = @('Domain','Private','Public' | Where-Object {
+            $pName = $_
+            -not ($curProfs | Where-Object { $_.Name -eq $pName -and $_.Enabled -eq $true })
+        })
+        if ($offProfs.Count -gt 0) {
+            Set-NetFirewallProfile -Profile $offProfs -Enabled True -ErrorAction Stop
+            Write-GuardLog "FW_PROFILES_AUTO_ENABLED profiles=$($offProfs -join ',')"
+        }
+    } catch {
+        Write-GuardLog "FW_PROFILES_ENABLE_WARN:$($_.Exception.Message)"
     }
     $batchId = [Guid]::NewGuid().ToString('N').Substring(0, 8)
 
@@ -872,7 +893,8 @@ switch ($Command) {
                 }
 
                 # All firewall and hosts blocks remain armed during preflight.
-                if ((Get-LockEvaluation).lockStatus -ne 'LOCKED') { throw '锁死状态不完整，请先重新完整锁死。' }
+                $preLockStatus = (Get-LockEvaluation).lockStatus
+                if ($preLockStatus -notin @('LOCKED','PARTIAL')) { throw '当前未处于锁死状态，无需解锁。' }
                 $auditPassed = $false
                 $failedNames = @()
                 $psExe = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe'
@@ -913,7 +935,7 @@ switch ($Command) {
                 }
 
                 try {
-                    if ((Get-LockEvaluation).lockStatus -ne 'LOCKED') { throw '锁死状态在复检中发生变化' }
+                    if ((Get-LockEvaluation).lockStatus -notin @('LOCKED','PARTIAL')) { throw '锁死状态在复检中发生变化' }
                     if ($env:WANHE_CANCEL_UNLOCK -and [IO.File]::Exists($env:WANHE_CANCEL_UNLOCK)) { throw 'Emergency lock cancelled unlock' }
                     Disable-FirewallLock
                     if ((Get-LockEvaluation).lockStatus -ne 'UNLOCKED') { throw '解锁回读失败' }

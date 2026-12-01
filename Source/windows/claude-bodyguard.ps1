@@ -79,7 +79,7 @@ function Get-TunStatus {
     try {
         $indices = @(Get-NetAdapter -ErrorAction Stop | Where-Object {
             $_.Status -eq 'Up' -and $_.InterfaceDescription -notmatch 'Tailscale' -and $_.Name -notmatch 'Tailscale' -and
-            ($_.InterfaceDescription -match 'TAP|TUN|WireGuard|Wintun|VPN|Mihomo|Clash|Sing-box|Meta' -or $_.Name -match 'Wintun|Mihomo|Clash|sing-box')
+            ($_.InterfaceDescription -match 'TAP|TUN|WireGuard|Wintun|VPN|Mihomo|Clash|Sing-box|Meta' -or $_.Name -match 'Wintun|Mihomo|Clash|sing-box|singbox')
         } | Select-Object -ExpandProperty ifIndex)
         if ($indices.Count -gt 0) {
             foreach ($address in '1.1.1.1','208.67.222.222') {
@@ -176,10 +176,10 @@ while ($true) {
     $tun = Get-TunStatus
     $clientUp = Test-ClientAlive
     $alive = $tun.up -and $clientUp
-    if ($alive) {
-        # The scheduled task is limited to the signed-in user. Fail closed on policy errors.
+    if ($alive -and ($PROXY_MODE -in @('clash-verge','flclash') -or ($PROXY_MODE -eq 'auto' -and [bool](Get-Process -Name 'verge-mihomo','FlClashCore' -ErrorAction SilentlyContinue)))) {
+        # Only query Clash controller policy when running a Clash-family client; sing-box/WireGuard/other rely on verified TUN routing above.
         $shell = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe'
-        $verdict = @(& $shell -NoProfile -NonInteractive -File (Join-Path $BASE 'claude-switch.ps1') guard-policy 2>$null)
+        $verdict = @(& $shell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $BASE 'claude-switch.ps1') guard-policy 2>$null)
         $alive = $LASTEXITCODE -eq 0 -and $verdict.Count -eq 1 -and $verdict[0] -cmatch '^规则置顶=ok(?::|$)'
     }
     Write-Heartbeat $alive $lockState

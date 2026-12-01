@@ -1412,11 +1412,11 @@ internal sealed class GuardForm : Form
             scriptPath == _lockdownPath ? "wanhe-lockdown.ps1" : null;
         if (resource == null) throw new InvalidOperationException("Unexpected script.");
         const string loader = @"$ErrorActionPreference='Stop'
-$assembly=[Reflection.Assembly]::LoadFrom($env:WANHE_HOST_ASSEMBLY)
-$reader=New-Object IO.StreamReader($assembly.GetManifestResourceStream($env:WANHE_HOST_RESOURCE))
-try { $script=[scriptblock]::Create($reader.ReadToEnd()) } finally { $reader.Dispose() }
-$arguments=@(ConvertFrom-Json -InputObject $env:WANHE_HOST_ARGS)
-& $script @arguments
+$__wanheAsm=[Reflection.Assembly]::LoadFrom($env:WANHE_HOST_ASSEMBLY)
+$__wanheRdr=New-Object IO.StreamReader($__wanheAsm.GetManifestResourceStream($env:WANHE_HOST_RESOURCE))
+try { $__wanheSb=[scriptblock]::Create($__wanheRdr.ReadToEnd()) } finally { $__wanheRdr.Dispose() }
+$__wanheArgs=@((ConvertFrom-Json -InputObject $env:WANHE_HOST_ARGS) | ForEach-Object { $_ })
+& $__wanheSb @__wanheArgs
 exit $LASTEXITCODE";
         var psi = new ProcessStartInfo(psExe, "-NoLogo -NoProfile -ExecutionPolicy Bypass -EncodedCommand " +
             Convert.ToBase64String(Encoding.Unicode.GetBytes(loader)))
