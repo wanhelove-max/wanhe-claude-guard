@@ -25,7 +25,6 @@ function Read-ValidatedOverrides {
         $value = [Environment]::GetEnvironmentVariable('WANHE_OVERRIDE_' + $name)
         if ($null -eq $value) { continue }
         if ($value -cnotmatch ('\A(?:' + $patterns[$name] + ')\z')) { throw "Invalid override: $name" }
-        # Update BOTH immediate scriptblock caller scope (Scope 1, required when invoked via [scriptblock]::Create) AND Script scope!
         Set-Variable -Scope 1 -Name $name -Value $value
         Set-Variable -Scope Script -Name $name -Value $value
     }
@@ -468,7 +467,7 @@ function Get-TunStatus {
     try {
         $indices = @(Get-NetAdapter -ErrorAction Stop | Where-Object {
             $_.Status -eq 'Up' -and $_.InterfaceDescription -notmatch 'Tailscale' -and $_.Name -notmatch 'Tailscale' -and
-            ($_.InterfaceDescription -match 'TAP|TUN|WireGuard|Wintun|VPN|Mihomo|Clash|Sing-box|Meta' -or $_.Name -match 'Wintun|Mihomo|Clash|sing-box|singbox')
+            ($_.InterfaceDescription -match 'TAP|TUN|WireGuard|Wintun|VPN|Mihomo|Clash|Sing-box|Meta' -or $_.Name -match 'Wintun|Mihomo|Clash|sing-box')
         } | Select-Object -ExpandProperty ifIndex)
         if ($indices.Count -gt 0) {
             foreach ($address in '1.1.1.1','208.67.222.222') {
@@ -545,70 +544,6 @@ function Invoke-ProbeText {
     return $body
 }
 
-function Find-LockedAuditLocalProxyArgs {
-    # 1. Clash Verge / FlClash controller port
-    if ($PROXY_MODE -in @('clash-verge','flclash') -or ($PROXY_MODE -eq 'auto' -and (Get-Process -Name 'verge-mihomo','FlClashCore' -ErrorAction SilentlyContinue))) {
-        $cfg = Invoke-ClashApi '/configs' 3
-        if ($cfg.ok) {
-            $port = 0
-            foreach ($field in 'mixed-port','port','socks-port') {
-                if ([int]::TryParse([string]$cfg.data.$field,[ref]$port) -and $port -ge 1 -and $port -le 65535) {
-                    $scheme = if ($field -eq 'socks-port') { 'socks5h' } else { 'http' }
-                    return @('--proxy', ('{0}://127.0.0.1:{1}' -f $scheme,$port), '--noproxy', 'localhost')
-                }
-            }
-        }
-    }
-    # 2. Caller's Windows System Proxy (strictly loopback 127.0.0.1 / localhost ONLY, supports v2rayN / sing-box / Surge / etc.)
-    $inetPaths = @('HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings')
-    if (-not [string]::IsNullOrWhiteSpace($env:WANHE_CALLER_SID)) {
-        $inetPaths = @("Registry::HKEY_USERS\$($env:WANHE_CALLER_SID)\Software\Microsoft\Windows\CurrentVersion\Internet Settings") + $inetPaths
-    }
-    foreach ($ip in $inetPaths) {
-        try {
-            $reg = Get-ItemProperty -Path $ip -ErrorAction Stop
-            if ([int]$reg.ProxyEnable -eq 1 -and $reg.ProxyServer) {
-                $raw = [string]$reg.ProxyServer
-                foreach ($part in ($raw -split ';')) {
-                    $p = $part.Trim()
-                    if ($p -match '^(?:https?=)?(?:127\.0\.0\.1|localhost):(\d{2,5})$') {
-                        $lp = [int]$Matches[1]
-                        if ($lp -ge 1 -and $lp -le 65535) { return @('--proxy', "http://127.0.0.1:$lp", '--noproxy', 'localhost') }
-                    } elseif ($p -match '^socks=(?:127\.0\.0\.1|localhost):(\d{2,5})$') {
-                        $lp = [int]$Matches[1]
-                        if ($lp -ge 1 -and $lp -le 65535) { return @('--proxy', "socks5h://127.0.0.1:$lp", '--noproxy', 'localhost') }
-                    }
-                }
-            }
-        } catch {}
-    }
-    # 3. Active loopback listening port owned by local proxy kernels (sing-box / xray / v2rayN / verge-mihomo / FlClashCore)
-    try {
-        $proxyPids = @(Get-Process -Name 'sing-box','xray','v2ray','verge-mihomo','FlClashCore','ClashX','Surge' -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Id)
-        if ($proxyPids.Count -gt 0) {
-            $conns = @(Get-NetTCPConnection -State Listen -LocalAddress '127.0.0.1' -ErrorAction SilentlyContinue | Where-Object { $proxyPids -contains $_.OwningProcess } | Sort-Object LocalPort)
-            foreach ($preferred in @(10808,10809,7897,7890,2080,10810)) {
-                $hit = $conns | Where-Object { $_.LocalPort -eq $preferred } | Select-Object -First 1
-                if ($hit) { return @('--proxy', "http://127.0.0.1:$($hit.LocalPort)", '--noproxy', 'localhost') }
-            }
-            if ($conns.Count -gt 0) {
-                return @('--proxy', "http://127.0.0.1:$($conns[0].LocalPort)", '--noproxy', 'localhost')
-            }
-        }
-    } catch {}
-    return @()
-}
-
-function Test-OwnHostsBlockActive {
-    try {
-        $hf = Join-Path $env:SystemRoot 'System32\drivers\etc\hosts'
-        if (Test-Path -LiteralPath $hf -PathType Leaf) {
-            return ([IO.File]::ReadAllText($hf, [Text.Encoding]::UTF8)).Contains('# WANHE-CLAUDE-GUARD-LOCK:BEGIN')
-        }
-    } catch {}
-    return $false
-}
-
 # 取 HTTP 状态码。curl 连不上时 '-w %{http_code}' 输出 000,视为传输失败并重试。
 function Invoke-ProbeCode {
     param(
@@ -617,8 +552,17 @@ function Invoke-ProbeCode {
         [int]$TimeoutSec = 8
     )
     $proxyArgs = @()
-    if ($env:WANHE_LOCKED_AUDIT -eq '1' -or (Test-OwnHostsBlockActive)) {
-        $proxyArgs = @(Find-LockedAuditLocalProxyArgs)
+    if ($env:WANHE_LOCKED_AUDIT -eq '1') {
+        $cfg = Invoke-ClashApi '/configs' 3
+        if (-not $cfg.ok) { return '000' }
+        $port = 0
+        foreach ($field in 'mixed-port','port','socks-port') {
+            if ([int]::TryParse([string]$cfg.data.$field,[ref]$port) -and $port -ge 1 -and $port -le 65535) {
+                $scheme = if ($field -eq 'socks-port') { 'socks5h' } else { 'http' }
+                $proxyArgs = @('--proxy', ('{0}://127.0.0.1:{1}' -f $scheme,$port), '--noproxy', 'localhost')
+                break
+            }
+        }
         if ($proxyArgs.Count -eq 0) { return '000' }
     }
     $code = '000'
@@ -1487,14 +1431,6 @@ function Test-ActiveProxyGroup([string]$Name) {
 }
 
 function Get-RulesStatus {
-    $isClashFamily = ($PROXY_MODE -in @('clash-verge','flclash')) -or
-        ($PROXY_MODE -eq 'auto' -and [bool](Get-Process -Name 'verge-mihomo','FlClashCore' -ErrorAction SilentlyContinue))
-    if (-not $isClashFamily) {
-        if ((Test-ProxyAlive) -and (Test-TunUp)) {
-            return "规则置顶=ok:非 Clash 内核($(Get-ProxyName))已通过 TUN 全局路由核验"
-        }
-        return "规则置顶=fail:非 Clash 内核($(Get-ProxyName))代理或 TUN 路由未就绪"
-    }
     $live = Invoke-ClashApi '/configs' 3
     if (-not $live.ok) { return '规则置顶=fail:无法读取运行中控制器的路由模式' }
     $mode = [string]$live.data.mode
@@ -1809,26 +1745,9 @@ function Invoke-CheckDetail {
         Format-OptionalResult 'DNS' 'fail' '代理路径失效,已跳过 DNS 探测(避免真实 IP 出网)'
     } else {
         $dnsOptions = @{}
-        if ($env:WANHE_LOCKED_AUDIT -eq '1' -or (Test-OwnHostsBlockActive)) { $dnsOptions.NoHostsFile = $true; $dnsOptions.DnsOnly = $true }
+        if ($env:WANHE_LOCKED_AUDIT -eq '1') { $dnsOptions.NoHostsFile = $true; $dnsOptions.DnsOnly = $true }
         $dns = (Resolve-DnsName claude.ai -Type A @dnsOptions -ErrorAction SilentlyContinue | Select-Object -First 1).IPAddress
-        if ($dns -like '198.18.*') {
-            Format-OptionalResult 'DNS' 'ok' 'Fake-IP 走隧道'
-        } elseif ($dns -and $dns -notmatch '^(0\.|10\.|127\.|169\.254\.|172\.(1[6-9]|2[0-9]|3[01])\.|192\.168\.)') {
-            # For Real-IP TUN clients (e.g. v2rayN + sing-box), verify the resolved Anthropic IP routes through our active TUN adapter!
-            $tunRouted = $false
-            try {
-                $tunIndices = @(Get-NetAdapter -ErrorAction SilentlyContinue | Where-Object {
-                    $_.Status -eq 'Up' -and $_.InterfaceDescription -notmatch 'Tailscale' -and $_.Name -notmatch 'Tailscale' -and
-                    ($_.InterfaceDescription -match 'TAP|TUN|WireGuard|Wintun|VPN|Mihomo|Clash|Sing-box|Meta' -or $_.Name -match 'Wintun|Mihomo|Clash|sing-box|singbox')
-                } | Select-Object -ExpandProperty ifIndex)
-                $rt = @(Find-NetRoute -RemoteIPAddress $dns -ErrorAction SilentlyContinue | Where-Object { $_.DestinationPrefix })
-                if ($rt.Count -ge 1 -and $tunIndices -contains $rt[0].InterfaceIndex) { $tunRouted = $true }
-            } catch {}
-            if ($tunRouted) { Format-OptionalResult 'DNS' 'ok' "经 TUN 隧道解析($dns)" }
-            else { Format-OptionalResult 'DNS' 'fail' "未走隧道($dns)" }
-        } else {
-            Format-OptionalResult 'DNS' 'fail' "未走隧道($dns)"
-        }
+        if ($dns -like '198.18.*') { Format-OptionalResult 'DNS' 'ok' '走隧道' } else { Format-OptionalResult 'DNS' 'fail' "未走隧道($dns)" }
     }
 
     if (Test-CheckDisabled 'WebRTC') {
