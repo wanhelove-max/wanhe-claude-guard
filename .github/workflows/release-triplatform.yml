@@ -1,0 +1,93 @@
+name: release-triplatform
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v2.1.0)"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  build-macos-linux:
+    name: Build macOS (arm64 + x86_64) & Linux Release Assets
+    runs-on: macos-15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Resolve version
+        run: |
+          set -euo pipefail
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          VERSION="${TAG#v}"
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - name: Build macOS arm64 & x86_64 DMGs and Installer Kit
+        run: |
+          set -euo pipefail
+          bash -n scripts/package-macos.sh
+          bash scripts/package-macos.sh "$VERSION" arm64
+          SKIP_KIT=1 bash scripts/package-macos.sh "$VERSION" x86_64
+
+      - name: Package Linux Beta tarball
+        run: |
+          set -euo pipefail
+          WORK="$(mktemp -d)"
+          trap 'rm -rf "$WORK"' EXIT
+          LINUX_ROOT="$WORK/WANHE-ClaudeGuard-${VERSION}-Linux"
+          mkdir -p "$LINUX_ROOT"
+          ditto linux "$LINUX_ROOT/linux"
+          cp core/claude-switch.sh "$LINUX_ROOT/linux/clash-support.sh"
+          cp README.md LICENSE "$LINUX_ROOT/"
+          tar -C "$WORK" -czf \
+            "$GITHUB_WORKSPACE/build/WANHE-ClaudeGuard-${VERSION}-Linux.tar.gz" \
+            "WANHE-ClaudeGuard-${VERSION}-Linux"
+
+      - name: Rename macOS artifacts with WANHE-ClaudeGuard naming & generate checksums
+        run: |
+          set -euo pipefail
+          cd build
+          cp "ClaudeSwitcher-${VERSION}-macos-arm64-app-only.dmg" "WANHE-ClaudeGuard-${VERSION}-macOS-arm64.dmg"
+          cp "ClaudeSwitcher-${VERSION}-macos-arm64-app-only.zip" "WANHE-ClaudeGuard-${VERSION}-macOS-arm64.zip"
+          cp "ClaudeSwitcher-${VERSION}-macos-x86_64-app-only.dmg" "WANHE-ClaudeGuard-${VERSION}-macOS-x86_64.dmg"
+          cp "ClaudeSwitcher-${VERSION}-macos-x86_64-app-only.zip" "WANHE-ClaudeGuard-${VERSION}-macOS-x86_64.zip"
+          cp "ClaudeSwitcher-${VERSION}-installer-kit.zip" "WANHE-ClaudeGuard-${VERSION}-macOS-installer-kit.zip"
+          shasum -a 256 \
+            "WANHE-ClaudeGuard-${VERSION}-macOS-arm64.dmg" \
+            "WANHE-ClaudeGuard-${VERSION}-macOS-arm64.zip" \
+            "WANHE-ClaudeGuard-${VERSION}-macOS-x86_64.dmg" \
+            "WANHE-ClaudeGuard-${VERSION}-macOS-x86_64.zip" \
+            "WANHE-ClaudeGuard-${VERSION}-macOS-installer-kit.zip" \
+            "WANHE-ClaudeGuard-${VERSION}-Linux.tar.gz" \
+            > SHA256SUMS-macos-linux.txt
+          cat SHA256SUMS-macos-linux.txt
+
+      - name: Upload macOS & Linux artifacts to GitHub Release
+        run: |
+          set -euo pipefail
+          ASSETS=(
+            "build/WANHE-ClaudeGuard-${VERSION}-macOS-arm64.dmg"
+            "build/WANHE-ClaudeGuard-${VERSION}-macOS-arm64.zip"
+            "build/WANHE-ClaudeGuard-${VERSION}-macOS-x86_64.dmg"
+            "build/WANHE-ClaudeGuard-${VERSION}-macOS-x86_64.zip"
+            "build/WANHE-ClaudeGuard-${VERSION}-macOS-installer-kit.zip"
+            "build/WANHE-ClaudeGuard-${VERSION}-Linux.tar.gz"
+            "build/SHA256SUMS-macos-linux.txt"
+          )
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${ASSETS[@]}" --clobber
+          else
+            gh release create "$TAG" "${ASSETS[@]}" \
+              --generate-notes \
+              --title "WANHE Claude Guard ${TAG}（Windows WebView2 + macOS arm64/x86_64 + Linux）"
+          fi

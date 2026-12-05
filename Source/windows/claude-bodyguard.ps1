@@ -96,7 +96,7 @@ function Get-TunStatus {
 
 function Test-ClientAlive {
     switch ($PROXY_MODE) {
-        'clash-verge' { return [bool](Get-Process -Name 'verge-mihomo' -ErrorAction SilentlyContinue) }
+        'clash-verge' { return [bool](Get-Process -Name 'verge-mihomo*' -ErrorAction SilentlyContinue) }
         # Require FlClashCore kernel (GUI window FlClash alone does NOT route traffic!)
         'flclash'     { return [bool](Get-Process -Name 'FlClashCore' -ErrorAction SilentlyContinue) }
         'sing-box'    { return [bool](Get-Process -Name 'sing-box' -ErrorAction SilentlyContinue) }
@@ -106,10 +106,10 @@ function Test-ClientAlive {
         'other'       { return $true }
         # In auto mode, require at least one known proxy kernel/service (mirrors claude-switch.ps1!)
         'auto' {
-            if (Get-Process -Name 'verge-mihomo','FlClashCore','sing-box','ClashX','Surge' -ErrorAction SilentlyContinue) { return $true }
+            if (Get-Process -Name 'verge-mihomo*','FlClashCore','sing-box','ClashX','Surge' -ErrorAction SilentlyContinue) { return $true }
             return [bool](Get-Service -Name 'WireGuardTunnel*' -ErrorAction SilentlyContinue | Where-Object Status -eq 'Running')
         }
-        default       { return [bool](Get-Process -Name 'verge-mihomo' -ErrorAction SilentlyContinue) }
+        default       { return [bool](Get-Process -Name 'verge-mihomo*' -ErrorAction SilentlyContinue) }
     }
 }
 
